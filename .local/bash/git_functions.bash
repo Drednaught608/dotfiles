@@ -54,8 +54,9 @@ git_diff() { # What git_commit would commit: what's staged, or, if nothing is, e
     fi
     # New files (not ignored ones) show too: marked as to be added, in a copy of the staging area
     # kept next to it, so the real one is left as it is. (In ~, dgit sees no new files.)
-    path=$(git rev-parse --git-path index) || return
-    case $path in /*|?:*) ;; *) path=$PWD/$path ;; esac # Git reads a relative one from the repo's top
+    # Absolute, and in Git's own form (C:/... on Windows): Git Bash converts a /c/... path it
+    # passes to Git, but not one with [ ] in it, as in a folder named [AI]
+    path=$(git rev-parse --path-format=absolute --git-path index) || return
     index=$path.git_diff
     if [ -e "$path" ]; then cp "$path" "$index"; else rm -f "$index"; fi && # None yet: Git starts one
         printf '%s\0' "${new[@]}" > "$index.paths" && # A file, not a pipe: saves a subshell
