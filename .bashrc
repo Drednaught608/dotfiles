@@ -10,7 +10,7 @@ export HISTSIZE=
 export HISTFILESIZE=
 export HISTCONTROL=ignoreboth
 export PROMPT_COMMAND='history -a'
-export HISTIGNORE='history:clear:cls:ls:la:ll:cd:pwd:exit:logout:bg:fg:top:htop:uptime:df:free:micro:nano:vi:vim:nvim'
+export HISTIGNORE='history:clear:cls:ls:la:ll:cd:pwd:exit:logout:bg:fg:top:htop:uptime:df:free:nano:vi:vim:nvim:proj*'
 
 # Aliases
 alias cls='clear'
@@ -41,5 +41,6 @@ fi
 # Source os-specific & local Bash settings if they exist
 [ ! -f ~/.local/bash/os_specific.bash ] || source ~/.local/bash/os_specific.bash
 [ ! -f ~/.local/bash/git_functions.bash ] || source ~/.local/bash/git_functions.bash
+[ ! -f ~/.local/bash/proj.bash ] || source ~/.local/bash/proj.bash
 [ ! -f ~/.bash_aliases ] || source ~/.bash_aliases
 [ ! -f ~/.bash_local ] || source ~/.bash_local

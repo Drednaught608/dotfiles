@@ -188,6 +188,11 @@
         augroup DirvishSettings
             autocmd!
             autocmd FileType dirvish nnoremap <buffer><silent> <CR> :<C-U>call <SID>DirvishOpen()<CR>
+            " K moves up 5 as elsewhere, not Dirvish's file info, which <Leader>k shows instead
+            autocmd FileType dirvish nnoremap <buffer> K 5k
+            autocmd FileType dirvish xnoremap <buffer> K 5k
+            autocmd FileType dirvish nmap <buffer> <Leader>k <Plug>(dirvish_K)
+            autocmd FileType dirvish xmap <buffer> <Leader>k <Plug>(dirvish_K)
             " Unlist a listing once you leave it; Dirvish keeps one listed if it's the only buffer
             autocmd BufLeave * if exists('b:dirvish') | setlocal nobuflisted | endif
         augroup END
@@ -367,5 +372,88 @@
         autocmd BufWinEnter,WinEnter,CursorMoved,CursorMovedI,TextChanged,TextChangedI,CursorHold * call s:HexUpdate()
         autocmd ColorScheme * call s:HexRedefine()
     augroup END
+
+"}}}
+
+" Project Switcher {{{
+
+    " :Proj <word>..., the shell's proj for Vim: changes Vim's folder to the project in
+    " ~/projects or ~/Projects that fits the words best, asking when several do. If some of
+    " the words fit a project's name and the rest a file in it, opens the file too.
+    " ~/.local/bash/proj.bash does the matching, so both always agree.
+
+    function! s:Proj(words) abort
+        if a:words !~# '\S'
+            echo 'usage: :Proj <word>...'
+            return
+        endif
+        " The commands go in on Bash's input, so the words need only Bash's own quoting,
+        " whatever 'shell' is
+        let quoted = "'" . substitute(a:words, "'", "'\\\\''", 'g') . "'"
+        " Windows' Vim gives Bash a LANG without UTF-8, which garbles accented names
+        let locale = has('win32') ? "export LC_ALL=C.UTF-8\n" : ''
+        let found = split(system('bash', locale . "source ~/.local/bash/proj.bash\nproj_files=1\n_proj_find " . quoted . "\n"), "\n", 1)
+        if v:shell_error || len(found) < 3
+            return s:ProjError(join(found, ' ') =~# '\S' ? join(found, ' ') : "there's no ~/projects or ~/Projects folder")
+        endif
+        " The projects folder's name, then 'closest' if it took typos to match or 'file' if it
+        " matched files, then the projects, each with a tab and its file if so
+        let [root, how] = found[0 : 1]
+        let found = filter(found[2 :], 'v:val !=# ""')
+        if empty(found)
+            return s:ProjError("nothing matches '" . a:words . "'")
+        endif
+        let pick = 0
+        if len(found) > 1
+            let keys = '123456789abcdefghijklmnoprstuvwxyz'  " Not q, which aborts
+            if len(found) > len(keys)
+                return s:ProjError("'" . a:words . "' matches " . len(found) . (how ==# 'file' ? ' files' : ' projects') . '; add another word')
+            endif
+            let pick = s:ProjPick(found, keys)
+            if pick < 0
+                return
+            endif
+        endif
+        let place = split(found[pick], "\t")
+        execute 'cd' fnameescape(expand('~') . '/' . root . '/' . place[0])
+        if how ==# 'file'
+            execute 'edit' fnameescape(place[1])
+            return
+        endif
+        " Short, since a message that reaches the ruler waits for Enter
+        echo len(found) == 1 && how ==# 'closest' ? 'Closest: ' . found[pick] : fnamemodify(getcwd(), ':~')
+    endfunction
+
+    " Lists the projects and waits for one's key: its place in the list, or -1 for q, Enter,
+    " Esc or Ctrl+C
+    function! s:ProjPick(found, keys) abort
+        let more = &more
+        set nomore  " No pause partway down a list longer than the screen
+        try
+            echo join(map(copy(a:found), '"  " . a:keys[v:key] . "  " . tr(v:val, "\t", "/")'), "\n") . "\nWhich one? (q aborts) "
+            while 1
+                let key = getchar()
+                let key = type(key) == type(0) ? nr2char(key) : ''
+                if key =~# "^[qQ\r\e\x03]$"
+                    return -1
+                elseif key !=# '' && stridx(a:keys[: len(a:found) - 1], key) >= 0
+                    return stridx(a:keys, key)
+                endif
+            endwhile
+        catch /^Vim:Interrupt$/
+            return -1
+        finally
+            let &more = more
+            redraw!  " Take the list off the screen
+        endtry
+    endfunction
+
+    function! s:ProjError(message) abort
+        echohl ErrorMsg | echomsg 'proj: ' . a:message | echohl None
+    endfunction
+
+    command! -nargs=* Proj call s:Proj(<q-args>)
+    " Only as the command itself, so searching for proj still works
+    cabbrev <expr> proj getcmdtype() ==# ':' && getcmdline() ==# 'proj' ? 'Proj' : 'proj'
 
 "}}}

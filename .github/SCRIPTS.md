@@ -11,6 +11,7 @@ The scripts that come with the dotfiles live in [`~/.local/scripts`](../.local/s
 - [update_terminal](#update_terminal): Windows Terminal's settings and the fonts
 - [snip](#snip): file snippets for new projects
 - [send](#send): send files to your devices with Taildrop
+- [proj](#proj): go to one of your projects
 - [Git keys and functions](#git-keys-and-functions)
 - [Other shell additions](#other-shell-additions)
 
@@ -157,6 +158,23 @@ send iphone notes.txt photo.jpg   # send these files to the device named iphone 
 ```
 
 The device is its name in your tailnet, or its Tailscale IP. Before sending, `send` checks that each file exists, that the device is one Taildrop can send to (and lists yours if it isn't), and that it's online, since Taildrop only sends to online devices. Without Tailscale's `tailscale` command, it says to install Tailscale. On Linux, Tailscale may need `sudo tailscale set --operator=$USER` once before you can send without `sudo`.
+
+## proj
+
+[`proj`](../.local/bash/proj.bash) goes to one of your projects in `~/projects` or `~/Projects` (`projects` if you have both) from a few words of its path.
+
+```bash
+proj                # show how to use it
+proj web photo      # go to ~/Projects/Web/Photo-Gallery
+```
+
+The words can be any part of the project's name or the folders it's in, in any order, and capitals and punctuation don't matter. Capitals you type do settle a tie, though: `Main` prefers `Main.java` to `main.py`, while `main` treats them the same. The project's name counts for more than its folders, and a whole name for more than part of one. Initials work too, like `pg` for `Photo-Gallery`. If several projects fit equally well, it lists them to pick from with one key press; `q`, Enter or Ctrl+C aborts.
+
+If nothing matches, it looks for the closest project instead, allowing for typos (`galery`, `pohto`), skipped letters (`glry`) and words run together (`webphoto`), and says which one it took you to mean. The longer a word is, the more slips it allows.
+
+A project is a folder with files or a `.git` in it; folders that hold only other folders just group them. `proj` is a shell function, not a script, since a script can't change your shell's folder.
+
+In Vim, `:proj` does the same for Vim's folder, from the same matching. It's in [`.vimrc_plugins`](../.vimrc_plugins), as the command `:Proj`. It can open a file too: when only some of the words fit a project's name, it looks for the rest among the project's files, so `:proj photo index` goes to `Photo-Gallery` and opens its `index.html`. It leaves out files Git ignores, repos inside the project, and images and other files that aren't text.
 
 ## Git keys and functions
 
