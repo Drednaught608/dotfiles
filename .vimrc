@@ -113,9 +113,10 @@
     nnoremap <Del> <Nop>
     xnoremap <Del> <Nop>
     nnoremap <Leader>l :pwd<CR>
-    " Make the buffer's folder the working directory: a file's, or a listing's own (netrw keeps
-    " its folder in b:netrw_curdir; a dirvish listing's name is its folder, ending in a slash)
-    nnoremap <silent> <Leader>h :execute 'cd' fnameescape(exists('b:netrw_curdir') ? b:netrw_curdir : expand('%:p:h'))<Bar>pwd<CR>
+    " Change the working directory: to home, the buffer's folder, or the top of its Git repo
+    nnoremap <silent> <Leader>h :cd ~<Bar>pwd<CR>
+    nnoremap <silent> <Leader>Hh :call GoToFolder(0)<CR>
+    nnoremap <silent> <Leader>HH :call GoToFolder(1)<CR>
     nnoremap <Leader>b :ls<CR>:b<Space>
     nnoremap <Leader>v :DiffOrig<CR>
     nnoremap <Leader>V :windo diffthis<CR>
@@ -302,6 +303,19 @@
         finally
             set shortmess-=F
         endtry
+    endfunction
+
+    " Changes to the buffer's folder: a file's, or a listing's own (netrw keeps its folder in
+    " b:netrw_curdir; a dirvish listing's name is its folder, ending in a slash). With repo, to
+    " the top of the Git repo that folder is in, if any.
+    function! GoToFolder(repo)
+        let folder = exists('b:netrw_curdir') ? b:netrw_curdir : expand('%:p:h')
+        let top = folder
+        while a:repo && getftype(top . '/.git') ==# '' && top !=# fnamemodify(top, ':h')
+            let top = fnamemodify(top, ':h')
+        endwhile
+        execute 'cd' fnameescape(getftype(top . '/.git') ==# '' ? folder : top)
+        pwd
     endfunction
 
     " Line number toggle with different modes for friendly line view or hiding all

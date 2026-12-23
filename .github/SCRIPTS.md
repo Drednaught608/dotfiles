@@ -176,7 +176,9 @@ A project is a folder with files or a `.git` in it; folders that hold only other
 
 In Vim, `:proj` does the same for Vim's folder, from the same matching. It's in [`.vimrc_plugins`](../.vimrc_plugins), as the command `:Proj`. It can open a file too: when only some of the words fit a project's name, it looks for the rest among the project's files, so `:proj photo index` goes to `Photo-Gallery` and opens its `index.html`. It leaves out files Git ignores, repos inside the project, and images and other files that aren't text.
 
-`:Find`, or `<Leader>f`, uses the same matching to open a file from where you are, without changing Vim's folder: `:Find index`. It searches the whole repo you're in, your dotfiles if you're in `~`, or anywhere else the current folder and below. `:Proj . index` does the same.
+`:Find`, or `<Leader>f`, uses the same matching to open a file from where you are, without changing Vim's folder: `:Find index`. It searches the whole repo you're in, your dotfiles if you're in `~`, or anywhere else the current folder and below. More words narrow it down by folder: `:Find api index`. `:Proj . index` does the same.
+
+If nothing there fits several words, `:Find` looks in your other projects as `:Proj` does, so `:Find photo index` also goes to `Photo-Gallery` and opens its `index.html`. It only goes to a project to open a file in it, never for a project's name alone or a typo. With a slash instead of a space, as in `:Find api/index`, it only looks where you are.
 
 ## Git keys and functions
 
