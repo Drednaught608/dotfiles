@@ -1,15 +1,25 @@
 # proj - go to one of your projects in ~/projects or ~/Projects.
 #
-#   proj <word>...
+#   proj [-o] <word>...
 #
 # Give any words from its name or the folders it's in, in any order. Capitals
 # and punctuation don't matter: "proj web photo" finds Web/Photo-Gallery.
 # Initials work too, like pg for Photo-Gallery. If several fit equally well, it
 # asks which one.
+#
+# With -o or --open, anywhere after proj, it opens the project's folder instead,
+# or a file in it, and you stay where you are: "proj -o photo index" opens
+# Photo-Gallery's index.html in your browser. Opening a script may run it.
 
 proj() {
-    local root found=() line keys guess
-    case ${1-} in
+    local root found=() line keys guess words=() proj_files=
+    for line; do
+        case $line in
+            -o | --open) proj_files=all ;;
+            *) words+=("$line") ;;
+        esac
+    done
+    case ${words[0]-} in
         '' | -h | --help)
             while IFS= read -r line && [ -n "$line" ]; do # This file's header
                 line=${line#\#}
@@ -20,21 +30,24 @@ proj() {
     {
         IFS= read -r root
         IFS= read -r guess
-        while IFS= read -r line; do found+=("$line"); done
-    } < <(_proj_find "$@")
+        while IFS= read -r line; do
+            line=${line/$'\t'//} # A project's file follows it after a tab
+            found+=("$line")
+        done
+    } < <(_proj_find "${words[@]}")
     if [ -z "$root" ]; then
         echo "proj: there's no ~/projects or ~/Projects folder" >&2
         return 1
     fi
     if (( ${#found[@]} == 0 )); then
-        echo "proj: no project matches '$*'" >&2
+        echo "proj: no project${proj_files:+ or file} matches '${words[*]}'" >&2
         return 1
     fi
     line=${found[0]}
     if (( ${#found[@]} > 1 )); then
         keys=123456789abcdefghijklmnoprstuvwxyz # One key each, so there's no Enter to press
         if (( ${#found[@]} > ${#keys} )); then
-            echo "proj: '$*' matches ${#found[@]} projects; add another word" >&2
+            echo "proj: '${words[*]}' matches ${#found[@]}; add another word" >&2
             return 1
         fi
         keys=${keys:0:${#found[@]}}
@@ -45,10 +58,16 @@ proj() {
         [ "$REPLY" != q ] || return 1
         keys=${keys%"$REPLY"*} # The keys before it, as many as its place in the list
         line=${found[${#keys}]}
-    elif [ -n "$guess" ]; then
-        echo "proj: closest to '$*' is $line" >&2
+    elif [ "$guess" = closest ]; then
+        echo "proj: closest to '${words[*]}' is $line" >&2
+    elif [ -n "$proj_files" ]; then
+        echo "$line"
     fi
-    cd -- "$HOME/$root/$line"
+    if [ -n "$proj_files" ]; then
+        open "$HOME/$root/$line"
+    else
+        cd -- "$HOME/$root/$line"
+    fi
 }
 
 _proj_key() { # Waits for one of the keys in $1 and sets REPLY to it, or to q for q or Enter
@@ -72,6 +91,7 @@ _proj_key() { # Waits for one of the keys in $1 and sets REPLY to it, or to q fo
 # matched, then the projects that fit best. How is an empty line, "closest" if it
 # had to allow for typos, or "file" if some of the words are a file's, which it
 # only tries with $proj_files set: then each project has a tab and its file after.
+# Only files an editor can open count, unless $proj_files is "all".
 _proj_find() {
     local root= dir fits guess=
     # A pattern, not a plain name, gives the folder's real capitals where the system ignores
@@ -216,11 +236,11 @@ _proj_files() {
 # _proj_rank <root>: reads each project as a line with a tab before its score, path
 # and words, then its files a line each, and prints the best as _proj_files does
 _proj_rank() {
-    proj_root=$1 awk -F '\t' '
+    proj_root=$1 proj_files=$proj_files awk -F '\t' '
         /^\t/ { base = $2; project = $3; count = split($4, words, " "); next } # A project
         /\/$/ { next } # A repo inside it
         # Not text, so not for an editor
-        tolower($0) ~ /\.(png|jpe?g|gif|ico|webp|avif|bmp|psd|mp[34]|wav|ogg|flac|m4a|mov|avi|mkv|webm|ttf|otf|woff2?|eot|zip|gz|7z|rar|tar|jar|pdf|docx?|xlsx?|pptx?|exe|dll|so|o|a|class|pyc|db|sqlite3?)$/ { next }
+        ENVIRON["proj_files"] != "all" && tolower($0) ~ /\.(png|jpe?g|gif|ico|webp|avif|bmp|psd|mp[34]|wav|ogg|flac|m4a|mov|avi|mkv|webm|ttf|otf|woff2?|eot|zip|gz|7z|rar|tar|jar|pdf|docx?|xlsx?|pptx?|exe|dll|so|o|a|class|pyc|db|sqlite3?)$/ { next }
         {
             folders = split($0, folder, "/")
             name = folder[folders]
