@@ -10,7 +10,8 @@ export HISTSIZE=
 export HISTFILESIZE=
 export HISTCONTROL=ignoreboth
 export PROMPT_COMMAND='history -a'
-export HISTIGNORE='history:clear:cls:ls:la:ll:cd:pwd:exit:logout:bg:fg:top:htop:uptime:df:free:nano:vi:vim:nvim:proj*'
+export HISTIGNORE='history:clear:cls:ls:la:ll:cd:pwd:exit:logout:bg:fg:top:htop:uptime:df:free:micro:nano:vi:vim:nvim'
+       HISTIGNORE="$HISTIGNORE:proj:proj *:z:z *"
 
 # Aliases
 alias cls='clear'
@@ -27,6 +28,7 @@ alias vi-='vi -c "setlocal buftype=nofile bufhidden=hide noswapfile" -'
 alias vim-='vim -c "setlocal buftype=nofile bufhidden=hide noswapfile" -'
 alias gvim-='gvim -c "setlocal buftype=nofile bufhidden=hide noswapfile" -'
 alias vimplugins='ls -A1 ~/.vim/plugged 2>/dev/null | echo "$(wc -l) Vim Plugins"; ls -A1 ~/.vim/plugged 2>/dev/null'
+alias z='proj'
 
 # Normal Prompt
 PS1='\[\033[01;32m\]\u@\h\[\033[00m\]:\[\033[01;34m\]\w\[\033[00m\]\$ '
