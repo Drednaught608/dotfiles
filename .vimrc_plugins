@@ -380,68 +380,93 @@
     " :Proj <word>..., the shell's proj for Vim: changes Vim's folder to the project in
     " ~/projects or ~/Projects that fits the words best, asking when several do. If some of
     " the words fit a project's name and the rest a file in it, opens the file too.
-    " ~/.local/bash/proj.bash does the matching, so both always agree.
+    " :Find <word>..., or :Proj . <word>..., only opens a file: one in the repo you're in, of
+    " your dotfiles in ~, or else in Vim's folder or below.
+    " ~/.local/bash/proj.bash does the matching, so all of them agree.
 
     function! s:Proj(words) abort
-        if a:words !~# '\S'
+        if a:words =~# '^\s*\.\%(\s\|$\)'
+            return s:Find(matchstr(a:words, '\.\zs.*'))
+        elseif a:words !~# '\S'
             echo 'usage: :Proj <word>...'
             return
         endif
-        " The commands go in on Bash's input, so the words need only Bash's own quoting,
-        " whatever 'shell' is
-        let quoted = "'" . substitute(a:words, "'", "'\\\\''", 'g') . "'"
-        " Windows' Vim gives Bash a LANG without UTF-8, which garbles accented names
-        let locale = has('win32') ? "export LC_ALL=C.UTF-8\n" : ''
-        let found = split(system('bash', locale . "source ~/.local/bash/proj.bash\nproj_files=1\n_proj_find " . quoted . "\n"), "\n", 1)
-        if v:shell_error || len(found) < 3
-            return s:ProjError(join(found, ' ') =~# '\S' ? join(found, ' ') : "there's no ~/projects or ~/Projects folder")
-        endif
         " The projects folder's name, then 'closest' if it took typos to match or 'file' if it
         " matched files, then the projects, each with a tab and its file if so
-        let [root, how] = found[0 : 1]
-        let found = filter(found[2 :], 'v:val !=# ""')
-        if empty(found)
-            return s:ProjError("nothing matches '" . a:words . "'")
+        let lines = s:ProjBash('proj_files=1; _proj_find', a:words)
+        if v:shell_error || len(lines) < 3
+            return s:ProjError(join(lines, ' ') =~# '\S' ? join(lines, ' ') : "There's no ~/projects or ~/Projects folder")
         endif
-        let pick = 0
-        if len(found) > 1
-            let keys = '123456789abcdefghijklmnoprstuvwxyz'  " Not q, which aborts
-            if len(found) > len(keys)
-                return s:ProjError("'" . a:words . "' matches " . len(found) . (how ==# 'file' ? ' files' : ' projects') . '; add another word')
-            endif
-            let pick = s:ProjPick(found, keys)
-            if pick < 0
-                return
-            endif
+        let [root, how] = lines[0 : 1]
+        let found = s:ProjPick(lines[2 :], a:words)
+        if found ==# ''
+            return
         endif
-        let place = split(found[pick], "\t")
+        let place = split(found, "\t")
         execute 'cd' fnameescape(expand('~') . '/' . root . '/' . place[0])
         if how ==# 'file'
             execute 'edit' fnameescape(place[1])
             return
         endif
         " Short, since a message that reaches the ruler waits for Enter
-        echo len(found) == 1 && how ==# 'closest' ? 'Closest: ' . found[pick] : fnamemodify(getcwd(), ':~')
+        echo how ==# 'closest' ? 'Closest: ' . found : fnamemodify(getcwd(), ':~')
     endfunction
 
-    " Lists the projects and waits for one's key: its place in the list, or -1 for q, Enter,
-    " Esc or Ctrl+C
-    function! s:ProjPick(found, keys) abort
+    function! s:Find(words) abort
+        if a:words !~# '\S'
+            echo 'usage: :Find <word>...'
+            return
+        endif
+        let lines = s:ProjBash('_proj_here', a:words)
+        if lines[0] ==# 'many'
+            return s:ProjError('Too many files here; go to a smaller folder')
+        elseif v:shell_error || lines[0] !=# 'here'
+            return s:ProjError(join(lines, ' '))
+        endif
+        let found = s:ProjPick(lines[2 :], a:words)
+        if found !=# ''
+            execute 'edit' fnameescape(lines[1] . found)
+        endif
+    endfunction
+
+    " Runs one of proj.bash's functions on the words and gives back the lines it printed. The
+    " commands go in on Bash's input, so the words need only Bash's own quoting, whatever
+    " 'shell' is
+    function! s:ProjBash(command, words) abort
+        let quoted = "'" . substitute(a:words, "'", "'\\\\''", 'g') . "'"
+        " Windows' Vim gives Bash a LANG without UTF-8, which garbles accented names, and from
+        " the Start menu, a PATH where Windows' own find comes before Bash's
+        let setup = has('win32') ? "export LC_ALL=C.UTF-8 PATH=/usr/bin:$PATH\n" : ''
+        return split(system('bash', setup . "source ~/.local/bash/proj.bash\n" . a:command . ' ' . quoted . "\n"), "\n", 1)
+    endfunction
+
+    " The one to go to: the only one, or the one whose key you press, with q, Enter, Esc or
+    " Ctrl+C to abort. '' if you abort or there are none, or too many to list.
+    function! s:ProjPick(lines, words) abort
+        let found = filter(copy(a:lines), 'v:val !=# ""')
+        let keys = '123456789abcdefghijklmnoprstuvwxyz'  " Not q, which aborts
+        if empty(found)
+            return s:ProjError("Nothing matches '" . a:words . "'")
+        elseif len(found) == 1
+            return found[0]
+        elseif len(found) > len(keys)
+            return s:ProjError("'" . a:words . "' matches " . len(found) . '; add another word')
+        endif
         let more = &more
         set nomore  " No pause partway down a list longer than the screen
         try
-            echo join(map(copy(a:found), '"  " . a:keys[v:key] . "  " . tr(v:val, "\t", "/")'), "\n") . "\nWhich one? (q aborts) "
+            echo join(map(copy(found), '"  " . keys[v:key] . "  " . tr(v:val, "\t", "/")'), "\n") . "\nWhich one? (q aborts) "
             while 1
                 let key = getchar()
                 let key = type(key) == type(0) ? nr2char(key) : ''
                 if key =~# "^[qQ\r\e\x03]$"
-                    return -1
-                elseif key !=# '' && stridx(a:keys[: len(a:found) - 1], key) >= 0
-                    return stridx(a:keys, key)
+                    return ''
+                elseif key !=# '' && stridx(keys[: len(found) - 1], key) >= 0
+                    return found[stridx(keys, key)]
                 endif
             endwhile
         catch /^Vim:Interrupt$/
-            return -1
+            return ''
         finally
             let &more = more
             redraw!  " Take the list off the screen
@@ -449,9 +474,12 @@
     endfunction
 
     function! s:ProjError(message) abort
-        echohl ErrorMsg | echomsg 'proj: ' . a:message | echohl None
+        echohl ErrorMsg | echomsg a:message | echohl None
+        return ''
     endfunction
 
+    command! -nargs=* Find call s:Find(<q-args>)
+    nnoremap <Leader>f :Find<Space>
     command! -nargs=* Proj call s:Proj(<q-args>)
     " Only as the command itself, so searching for proj still works
     cabbrev <expr> proj getcmdtype() ==# ':' && getcmdline() ==# 'proj' ? 'Proj' : 'proj'

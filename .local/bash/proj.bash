@@ -210,7 +210,13 @@ _proj_files() {
         else
             _proj_walk
         fi)
-    done | proj_root=$1 awk -F '\t' '
+    done | _proj_rank "$1"
+}
+
+# _proj_rank <root>: reads each project as a line with a tab before its score, path
+# and words, then its files a line each, and prints the best as _proj_files does
+_proj_rank() {
+    proj_root=$1 awk -F '\t' '
         /^\t/ { base = $2; project = $3; count = split($4, words, " "); next } # A project
         /\/$/ { next } # A repo inside it
         # Not text, so not for an editor
@@ -267,6 +273,31 @@ _proj_files() {
             fits[project] = fits[project] project "\t" $0 "\n"
         }
         END { for (i = 1; i <= found; i++) printf "%s", fits[order[i]] }'
+}
+
+# _proj_here <word>...: for :Find in Vim, the files from here that fit best. Prints
+# "here", or "many" for too many files to search, then the way up from here to
+# where the files are (../ and so on, or an empty line), then the files.
+_proj_here() {
+    local words up= list limit=20000
+    words=${*//\// }
+    words=${words//[![:alnum:] ]/}
+    if [ "$PWD" -ef "$HOME" ] && list=$(~/.local/scripts/dgit -c core.quotePath=off ls-files 2> /dev/null); then
+        : # Your dotfiles, as git means dgit in ~
+    elif up=$(command git rev-parse --show-cdup 2> /dev/null); then # The whole repo
+        list=$(cd -- "./$up" && command git -c core.quotePath=off ls-files --cached --others --exclude-standard)
+    else # What's below, but not in hidden folders or ones of downloaded or built files
+        list=$(find . -type d \( -name '.?*' -o -name node_modules -o -name __pycache__ -o -name venv \) -prune \
+            -o ! -type d -print 2> /dev/null | head -n $((limit + 1)))
+        if (( $(wc -l <<< "$list") > limit )); then
+            echo many
+            return
+        fi
+        list=${list//$'\n./'/$'\n'}
+        list=${list#./}
+    fi
+    printf 'here\n%s\n' "$up"
+    [ -z "${words// /}" ] || printf '\t0\t\t%s\n%s\n' "$words" "$list" | _proj_rank "./$up" | cut -f 2-
 }
 
 # _proj_walk [<folder>/]: every file here and below, for a project without Git. Not in
