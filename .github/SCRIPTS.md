@@ -168,6 +168,7 @@ proj                # show how to use it
 proj web photo      # go to ~/Projects/Web/Photo-Gallery
 proj -o photo       # open that folder in Explorer, Finder or the file manager
 proj -o photo index # open its index.html in the browser
+proj -o . index     # open the index.html where you are
 ```
 
 The words can be any part of the project's name or the folders it's in, in any order, and capitals and punctuation don't matter. Capitals you type do settle a tie, though: `Main` prefers `Main.java` to `main.py`, while `main` treats them the same. The project's name counts for more than its folders, and a whole name for more than part of one. Initials work too, like `pg` for `Photo-Gallery`. If several projects fit equally well, it lists them to pick from with one key press; `q`, Enter or Ctrl+C aborts.
@@ -176,7 +177,7 @@ If nothing matches, it looks for the closest project instead, allowing for typos
 
 A project is a folder with files or a `.git` in it; folders that hold only other folders just group them. `proj` is a shell function, not a script, since a script can't change your shell's folder.
 
-With `-o` or `--open`, anywhere after `proj`, it opens the project's folder instead, or a file in it if some of the words fit one, and your shell stays where it is. Each file opens in its own app, so opening a script may run it. It leaves out files Git ignores and repos inside the project.
+With `-o` or `--open`, anywhere after `proj`, it opens the project's folder instead, or a file in it if some of the words fit one, and your shell stays where it is. Each file opens as [`open`](#other-shell-additions) would open it, so opening a script may run it. It leaves out files Git ignores and repos inside the project. With a dot before the words, it only looks where you are, in the same places as `:Find` below, and never goes on to other projects.
 
 In Vim, `:proj` does the same for Vim's folder, from the same matching. It's in [`.vimrc_plugins`](../.vimrc_plugins), as the command `:Proj`. It can open a file too: when only some of the words fit a project's name, it looks for the rest among the project's files, so `:proj photo index` goes to `Photo-Gallery` and opens its `index.html`. It leaves out files Git ignores, repos inside the project, and images and other files that aren't text.
 
@@ -215,6 +216,6 @@ git mode     # the mode of each new file, and mode changes, in what's staged
 
 [`os_specific.bash`](../.local/bash/os_specific.bash) adds, for each system:
 
-- **`open <file, folder or link>...`** opens each in its app: a folder in Explorer, Finder or the file manager, a link in the browser. On Windows it's a function that also takes `C:\...` paths (quoted) and links like `shell:Downloads` or `ms-settings:`, and says so when a path doesn't exist. On macOS it's the built-in `open`; on Linux it runs `xdg-open`.
+- **`open <file, folder or link>...`** opens each in its app: a folder in Explorer, Finder or the file manager, a link in the browser. On Windows it's a function that also takes `C:\...` paths (quoted) and links like `shell:Downloads` or `ms-settings:`, and says so when a path doesn't exist. There, scripts and console programs run in your terminal, from their own folder, so their output stays: any file starting with `#!`, each `.exe` that isn't a windowed one, `.bat` and `.cmd`, and Python, Bash, JavaScript, TypeScript, Ruby, Perl, PHP, Lua, R, Julia, Dart, Java, Go and PowerShell files by their endings. Each needs its language installed. A type you've set a windowed app for in Windows (Open with > Always), such as an editor, opens in that instead. On macOS it's the built-in `open`; on Linux it runs `xdg-open`.
 - **`ls`** with colors.
 - On Windows, a Bash started by Windows' own Vim in a `C:/...` folder switches to the `/c/...` form, so the prompt shows `~`.

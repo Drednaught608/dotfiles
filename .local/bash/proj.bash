@@ -9,10 +9,12 @@
 #
 # With -o or --open, anywhere after proj, it opens the project's folder instead,
 # or a file in it, and you stay where you are: "proj -o photo index" opens
-# Photo-Gallery's index.html in your browser. Opening a script may run it.
+# Photo-Gallery's index.html in your browser. Opening a script may run it. With
+# a dot first it looks only where you are, in the whole repo if you're in one:
+# "proj -o . index".
 
 proj() {
-    local root found=() line keys guess words=() proj_files=
+    local root found=() line keys guess words=() proj_files= here= base name=
     for line; do
         case $line in
             -o | --open) proj_files=all ;;
@@ -26,6 +28,16 @@ proj() {
                 echo "${line# }"
             done < "${BASH_SOURCE[0]}"
             return ;;
+        .)
+            if [ -z "$proj_files" ]; then
+                echo "proj: . is for opening a file from here, with -o" >&2
+                return 1
+            elif (( ${#words[@]} == 1 )); then
+                echo "${PWD##*/}"
+                open .
+                return
+            fi
+            here=1 words=("${words[@]:1}") ;;
     esac
     {
         IFS= read -r root
@@ -34,13 +46,24 @@ proj() {
             line=${line/$'\t'//} # A project's file follows it after a tab
             found+=("$line")
         done
-    } < <(_proj_find "${words[@]}")
-    if [ -z "$root" ]; then
+    } < <(if [ -n "$here" ]; then _proj_here "${words[@]}"; else _proj_find "${words[@]}"; fi)
+    base=$HOME/$root
+    if [ -n "$here" ]; then # Its first two lines are "here" or "many", and the way up
+        if [ "$root" = many ]; then
+            echo "proj: too many files here; go to a smaller folder" >&2
+            return 1
+        fi
+        base=$(cd -- "./$guess" && echo "$PWD") guess=
+        name=${base##*/}/ # Shown before each file, as a project's is
+        [ ! "$base" -ef "$HOME" ] || name='~/'
+    elif [ -z "$root" ]; then
         echo "proj: there's no ~/projects or ~/Projects folder" >&2
         return 1
     fi
     if (( ${#found[@]} == 0 )); then
-        echo "proj: no project${proj_files:+ or file} matches '${words[*]}'" >&2
+        if [ -n "$here" ]; then echo "proj: nothing here matches '${words[*]}'" >&2
+        else echo "proj: no project${proj_files:+ or file} matches '${words[*]}'" >&2
+        fi
         return 1
     fi
     line=${found[0]}
@@ -51,7 +74,7 @@ proj() {
             return 1
         fi
         keys=${keys:0:${#found[@]}}
-        for line in "${!found[@]}"; do printf '  %s  %s\n' "${keys:line:1}" "${found[line]}"; done
+        for line in "${!found[@]}"; do printf '  %s  %s\n' "${keys:line:1}" "$name${found[line]##*//}"; done
         printf 'Which one? (q aborts) ' # Enter and Ctrl+C abort too
         _proj_key "$keys"
         echo "$REPLY"
@@ -59,14 +82,15 @@ proj() {
         keys=${keys%"$REPLY"*} # The keys before it, as many as its place in the list
         line=${found[${#keys}]}
     elif [ "$guess" = closest ]; then
-        echo "proj: closest to '${words[*]}' is $line" >&2
+        echo "proj: closest to '${words[*]}' is ${line##*//}" >&2
     elif [ -n "$proj_files" ]; then
-        echo "$line"
+        echo "$name${line##*//}"
     fi
+    line=${line/\/\///}
     if [ -n "$proj_files" ]; then
-        open "$HOME/$root/$line"
+        open "$base/$line"
     else
-        cd -- "$HOME/$root/$line"
+        cd -- "$base/$line"
     fi
 }
 
@@ -91,7 +115,8 @@ _proj_key() { # Waits for one of the keys in $1 and sets REPLY to it, or to q fo
 # matched, then the projects that fit best. How is an empty line, "closest" if it
 # had to allow for typos, or "file" if some of the words are a file's, which it
 # only tries with $proj_files set: then each project has a tab and its file after.
-# Only files an editor can open count, unless $proj_files is "all".
+# Only files an editor can open count, unless $proj_files is "all". What to show of
+# a project comes after a //, as in Web//Photo-Gallery (see _proj_short).
 _proj_find() {
     local root= dir fits guess=
     # A pattern, not a plain name, gives the folder's real capitals where the system ignores
@@ -111,7 +136,29 @@ _proj_find() {
         fits=$(_proj_closest "$root" "$@")
     fi
     printf '%s\n%s\n' "${root##*/}" "$guess"
-    [ -z "$fits" ] || printf '%s\n' "$fits"
+    [ -z "$fits" ] || printf '%s\n' "$fits" | _proj_short
+}
+
+# _proj_short: puts a second / in each project it reads, before its name, or before
+# as many folders as it takes to tell it from another there with the same name
+_proj_short() {
+    awk -F '\t' '
+        function end(path, count,    folder, folders, i, short) { # Its last count folders
+            folders = split(path, folder, "/")
+            for (i = folders; i > 0 && i > folders - count; i--) short = "/" folder[i] short
+            return substr(short, 2)
+        }
+        { line[NR] = $0; project[NR] = $1 }
+        END {
+            for (n = 1; n <= NR; n++) {
+                short = end(project[n], count = 1)
+                for (other = 1; other <= NR && short != project[n]; other++)
+                    while (project[other] != project[n] && end(project[other], count) == short && short != project[n])
+                        short = end(project[n], ++count)
+                above = length(project[n]) - length(short)
+                print substr(line[n], 1, above) (above ? "/" : "") substr(line[n], above + 1)
+            }
+        }'
 }
 
 # _proj_list <root> [<folder> <depth>]: each project's path within <root>. A
@@ -295,9 +342,10 @@ _proj_rank() {
         END { for (i = 1; i <= found; i++) printf "%s", fits[order[i]] }'
 }
 
-# _proj_here <word>...: for :Find in Vim, the files from here that fit best. Prints
-# "here", or "many" for too many files to search, then the way up from here to
-# where the files are (../ and so on, or an empty line), then the files.
+# _proj_here <word>...: for proj -o . and :Find in Vim, the files from here that
+# fit best. Prints "here", or "many" for too many files to search, then the way
+# up from here to where the files are (../ and so on, or an empty line), then the
+# files.
 _proj_here() {
     local words up= list limit=20000
     words=${*//\// }

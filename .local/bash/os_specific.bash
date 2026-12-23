@@ -11,12 +11,14 @@ if [[ $OSTYPE == msys* || $OSTYPE == cygwin* ]]; then
     # open: opens each file or folder with its Windows app (a folder in Explorer), or a link
     # (https:, mailto:, shell:Downloads, ms-settings:...). Paths can be written either way,
     # 'C:\Users' (quoted, or Bash drops the \) or /c/Users. Explorer says nothing for a path
-    # that doesn't exist, so that is an error here.
+    # that doesn't exist, so that is an error here. Scripts and console programs run in this
+    # terminal, from their own folder: Windows would give them a window that closes as they end.
+    # But a type you've set a windowed app for in Windows, like an editor, opens in that.
     # An open alias from an older version of this file would win over the function, so it goes.
     # "function open", not "open()": that would be read as the alias, and define explorer().
     unalias open 2> /dev/null
     function open {
-        local arg path win status=0
+        local arg path win run status=0
         local link='^[A-Za-z][A-Za-z0-9+.-]+:' # A scheme and ":"; a drive letter is only one letter
         local unquoted='^[A-Za-z]:[^/\\]'      # C:Users: what Bash leaves of an unquoted C:\Users
         if (( $# == 0 )); then
@@ -26,9 +28,13 @@ if [[ $OSTYPE == msys* || $OSTYPE == cygwin* ]]; then
         for arg; do
             if [[ $arg =~ $link ]]; then
                 explorer "$arg"
-            elif path=$(cygpath -u -- "$arg" 2> /dev/null) && [ -e "$path" ]; then
+            elif path=$(cygpath -ua -- "$arg" 2> /dev/null) && [ -e "$path" ]; then
                 win=$(cygpath -wa -- "$path")
-                if [[ $win == *,* ]]; then
+                run=()
+                [ ! -f "$path" ] || _open_runner "$path"
+                if (( ${#run[@]} > 0 )); then
+                    (cd -- "${path%/*}/" && "${run[@]}") || status=$?
+                elif [[ $win == *,* ]]; then
                     # Explorer splits what it's given at commas, so PowerShell opens these
                     OPEN_PATH=$win powershell.exe -NoProfile -NonInteractive \
                         -Command 'Invoke-Item -LiteralPath $env:OPEN_PATH'
@@ -44,6 +50,60 @@ if [[ $OSTYPE == msys* || $OSTYPE == cygwin* ]]; then
             fi
         done
         return $status # Explorer's own status is 1 even when it worked, so it isn't used
+    }
+    _open_runner() { # Sets run to the command for a script or console program, from its folder
+        local name=./${1##*/} start= main
+        ! _open_windowed "$name" || return 0
+        IFS= read -r -n 2 start < "$1"
+        if [[ $start == '#!' && ${1,,} != *.py ]]; then # Its first line says what runs it
+            run=("$name")
+            return
+        fi
+        case ${1,,} in
+            *.py) run=(py "$name") ;; # Reads a #! line itself
+            *.sh | *.bash) run=(bash "$name") ;;
+            *.js | *.[cm]js | *.ts | *.[cm]ts) run=(node "$name") ;;
+            *.rb) run=(ruby "$name") ;;
+            *.pl) run=(perl "$name") ;;
+            *.php) run=(php "$name") ;;
+            *.lua) run=(lua "$name") ;;
+            *.r) run=(Rscript "$name") ;;
+            *.jl) run=(julia "$name") ;;
+            *.dart) run=(dart run "$name") ;;
+            *.java) run=(java "$name") ;; # With the classes it uses from files beside it
+            *.go) # Go leaves out the files beside it, so if its folder's program starts in it, all of that
+                run=(go run "$name")
+                main=$(cd -- "${1%/*}/" && go list -f '{{join .GoFiles "\n"}}' 2> /dev/null |
+                    xargs -rd '\n' grep -l '^func main()')
+                [[ $main != "${name#./}" ]] || run=(go run .) ;;
+            *.ps1) # On its own, PowerShell starts elsewhere if the folder has [ ] in its name
+                run=(powershell -Command "Set-Location -LiteralPath ([Environment]::CurrentDirectory)
+                    & '${name//\'/\'\'}'; exit \$LASTEXITCODE") ;;
+            *.bat | *.cmd) run=("$name") ;;
+            *.exe) ! _open_console "$1" || run=("$name") ;;
+        esac
+    }
+    _open_console() { # Whether an .exe is a console program: its header, whose place is at byte 60, says 3
+        local header
+        header=$(od -An -tu4 -j 60 -N 4 -- "$1")
+        (( $(od -An -tu2 -j $((header + 92)) -N 2 -- "$1") == 3 ))
+    }
+    _open_windowed() { # Whether you've set an app for this type (Open with > Always), and it's a windowed one
+        local registry=/proc/registry class app
+        [[ ${1##*/} == *.* ]] || return
+        class=$registry/HKEY_CURRENT_USER/Software/Microsoft/Windows/CurrentVersion/Explorer/FileExts/.${1##*.}/UserChoice/ProgId
+        [ -f "$class" ] || return
+        IFS= read -r class < "$class"
+        class=$registry/HKEY_CLASSES_ROOT/${class//\\//}/shell
+        [ -d "$class" ] || return           # An app since uninstalled
+        [ -f "$class/open/command/@" ] || return 0 # A Store app
+        IFS= read -r app < "$class/open/command/@"
+        case $app in
+            \"*) app=${app#\"} app=${app%%\"*} ;;
+            *) app=${app%%.[Ee][Xx][Ee]*}.exe ;;
+        esac
+        [ "$app" != %1 ] || return # The file itself, as for .bat
+        [ ! -f "$app" ] || ! _open_console "$app"
     }
 
     # snip: Tab on its first argument offers your snippets (the folders in ~/.config/snip);

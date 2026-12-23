@@ -409,13 +409,13 @@
             return
         endif
         let place = split(found, "\t")
-        execute 'cd' fnameescape(expand('~') . '/' . root . '/' . place[0])
+        execute 'cd' fnameescape(expand('~') . '/' . root . '/' . substitute(place[0], '//', '/', ''))
         if how ==# 'file'
             execute 'edit' fnameescape(place[1])
             return
         endif
         " Short, since a message that reaches the ruler waits for Enter
-        echo how ==# 'closest' ? 'Closest: ' . found : fnamemodify(getcwd(), ':~')
+        echo how ==# 'closest' ? 'Closest: ' . fnamemodify(getcwd(), ':t') : fnamemodify(getcwd(), ':~')
     endfunction
 
     function! s:Find(words) abort
@@ -467,7 +467,7 @@
         let more = &more
         set nomore  " No pause partway down a list longer than the screen
         try
-            echo join(map(copy(found), '"  " . keys[v:key] . "  " . tr(v:val, "\t", "/")'), "\n") . "\nWhich one? (q aborts) "
+            echo join(map(copy(found), '"  " . keys[v:key] . "  " . tr(substitute(v:val, "^.*//", "", ""), "\t", "/")'), "\n") . "\nWhich one? (q aborts) "
             while 1
                 let key = getchar()
                 let key = type(key) == type(0) ? nr2char(key) : ''

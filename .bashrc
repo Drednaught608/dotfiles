@@ -11,7 +11,7 @@ export HISTFILESIZE=
 export HISTCONTROL=ignoreboth
 export PROMPT_COMMAND='history -a'
 export HISTIGNORE='history:clear:cls:ls:la:ll:cd:pwd:exit:logout:bg:fg:top:htop:uptime:df:free:micro:nano:vi:vim:nvim'
-       HISTIGNORE="$HISTIGNORE:proj:proj *:z:z *"
+       HISTIGNORE="$HISTIGNORE:open:open *:proj:proj *:z:z *"
 
 # Aliases
 alias cls='clear'
