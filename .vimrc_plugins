@@ -495,5 +495,8 @@
     command! -nargs=* Proj call s:Proj(<q-args>)
     " Only as the command itself, so searching for proj still works
     cabbrev <expr> proj getcmdtype() ==# ':' && getcmdline() ==# 'proj' ? 'Proj' : 'proj'
+    " As the shell's z is proj
+    command! -nargs=* Z Proj <args>
+    cabbrev <expr> z getcmdtype() ==# ':' && getcmdline() ==# 'z' ? 'Z' : 'z'
 
 "}}}

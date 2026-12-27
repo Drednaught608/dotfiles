@@ -190,7 +190,7 @@ proj photo index | open      # the same as proj -o photo index
 cp "$(proj photo index)" .   # or use the path in any command
 ```
 
-In Vim, `:proj` does the same for Vim's folder, from the same matching. It's in [`.vimrc_plugins`](../.vimrc_plugins), as the command `:Proj`. It can open a file too: when only some of the words fit a project's name, it looks for the rest among the project's files, so `:proj photo index` goes to `Photo-Gallery` and opens its `index.html`. It leaves out files Git ignores, repos inside the project, and images and other files that aren't text.
+In Vim, `:proj` does the same for Vim's folder, from the same matching. It's in [`.vimrc_plugins`](../.vimrc_plugins), as the command `:Proj`, or `:z` for short. It can open a file too: when only some of the words fit a project's name, it looks for the rest among the project's files, so `:proj photo index` goes to `Photo-Gallery` and opens its `index.html`. It leaves out files Git ignores, repos inside the project, and images and other files that aren't text.
 
 `:Find`, or `<Leader>f`, uses the same matching to open a file from where you are, without changing Vim's folder: `:Find index`. It searches the whole repo you're in, your dotfiles if you're in `~`, or anywhere else the current folder and below. More words narrow it down by folder: `:Find api index`. `:Proj . index` does the same.
 
