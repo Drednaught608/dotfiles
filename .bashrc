@@ -14,7 +14,10 @@ export HISTIGNORE='history:clear:cls:ls:la:ll:cd:pwd:exit:logout:bg:fg:top:htop:
        HISTIGNORE="$HISTIGNORE:open:open *:proj:proj *:z:z *"
 
 # Aliases
+alias clear="printf '\e[H\e[2J\e[3J'" # As ncurses' clear does; Apple's leaves the scrollback
 alias cls='clear'
+alias python='python3'
+alias py='python3'
 alias rm='rm -d'
 alias rn='mv'
 alias la='ls -A'

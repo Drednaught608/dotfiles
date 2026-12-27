@@ -3,6 +3,8 @@ if [[ $OSTYPE == msys* || $OSTYPE == cygwin* ]]; then
 
     # Windows Aliases
     alias ls='ls --color=auto --show-control-chars'
+    # Windows has its own python and py; its python3 can be a stub that opens the Store
+    unalias python py
     # Windows' own ssh rather than Git's: under Windows Terminal, Git's passes a Windows
     # SSH server's keys through as raw codes (;29;0;1;8;1_...) at the start of a session.
     # Git's own commands still use Git's ssh; this is only the ssh you type.
@@ -164,7 +166,18 @@ if [[ $OSTYPE == msys* || $OSTYPE == cygwin* ]]; then
 elif [[ $OSTYPE == darwin* ]]; then
 
     # MacOS Aliases
-    alias ls='ls -G'
+    # With CLICOLOR, Apple's ls and diff take --color=auto as GNU's do, so either one works
+    export CLICOLOR=1
+    alias ls='ls --color=auto'
+    alias diff='diff -u --color=auto'
+    # Apple's Bash: don't print "The default interactive shell is now zsh" at each start
+    export BASH_SILENCE_DEPRECATION_WARNING=1
+    # Git's Tab completion, from Apple's Command Line Tools
+    if [ -f /Library/Developer/CommandLineTools/usr/share/git-core/git-completion.bash ]; then
+        source /Library/Developer/CommandLineTools/usr/share/git-core/git-completion.bash
+    fi
+    # macOS's terminal driver takes Ctrl+O (discard output) before any program sees it
+    [ ! -t 0 ] || stty discard undef
 
 elif [[ $OSTYPE == linux* ]]; then
 

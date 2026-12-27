@@ -344,7 +344,9 @@ server_setup() {
       else
         echo "update_ssh: making the SSH server key-only, in $dropin (needs root)"
         if printf '%s\n' "$KEYS_ONLY" | as_root tee "$dropin" >/dev/null && as_root chmod 644 "$dropin"; then
-          if as_root sshd -t; then
+          # A server that has never run (macOS makes its host keys on first use) has none, and sshd -t fails
+          compgen -G '/etc/ssh/ssh_host_*_key' >/dev/null || as_root /usr/bin/ssh-keygen -A
+          if as_root ${mac:+/usr/sbin/}sshd -t; then  # On macOS, not a Homebrew one
             reloaded=
             if command -v systemctl >/dev/null; then
               for svc in ssh sshd; do  # Its name: ssh on Debian and Ubuntu, sshd elsewhere
@@ -378,6 +380,7 @@ ssh_service() {  # Linux: the server's systemd service, ssh on Debian and Ubuntu
   return 1
 }
 no_admin="that needs escalated privileges: turn on sudo (Settings > System > For developers) or open a terminal as administrator"
+mac_sharing="Turn on Remote Login yourself (System Settings > General > Sharing), then run update_ssh again"
 # Windows: what --server's one elevated call also does, whether turning the server
 # on or off: copy your keys for an administrator, make it key-only, and make Bash
 # the shell an SSH login gets
@@ -417,8 +420,10 @@ $(win_steps "${server_steps[@]}")"
     esac
   elif [ -n "$mac" ]; then
     echo "update_ssh: turning on Remote Login, macOS's SSH server (needs root)"
-    as_root systemsetup -setremotelogin on ||
-      die "couldn't turn on Remote Login. If it says it needs Full Disk Access, give that to your terminal app (System Settings > Privacy & Security), or turn on Remote Login yourself (System Settings > General > Sharing); then run update_ssh again"
+    # Not systemsetup -setremotelogin, which needs Full Disk Access for your terminal app
+    as_root launchctl enable system/com.openssh.sshd &&
+      as_root launchctl bootstrap system /System/Library/LaunchDaemons/ssh.plist ||
+      die "couldn't turn on Remote Login (see above). $mac_sharing"
   else
     command -v systemctl >/dev/null ||
       die "this system doesn't run systemd, so update_ssh can't turn on its SSH server; install and start OpenSSH's server yourself, then run update_ssh again"
@@ -435,7 +440,7 @@ $(win_steps "${server_steps[@]}")"
     as_root systemctl enable --now "$svc" || die "couldn't turn on the SSH server (see above)"
   fi
   for i in 1 2 3 4 5; do server_running && break; sleep 1; done
-  server_running || die "the SSH server was turned on, but nothing answers on port 22 here${mac:+ (on macOS, Remote Login may need your terminal app to have Full Disk Access: System Settings > Privacy & Security)}"
+  server_running || die "the SSH server was turned on, but nothing answers on port 22 here${mac:+. $mac_sharing}"
   echo "update_ssh: the SSH server is on, and starts with the computer"
 }
 server_off() {
@@ -450,7 +455,8 @@ $(win_steps "${server_steps[@]}")"
       *) die "couldn't turn off the SSH server; $no_admin, then run 'update_ssh --server' again" ;;
     esac
   elif [ -n "$mac" ]; then
-    as_root systemsetup -f -setremotelogin off || die "couldn't turn off Remote Login (see above)"
+    as_root launchctl disable system/com.openssh.sshd &&
+      as_root launchctl bootout system/com.openssh.sshd || die "couldn't turn off Remote Login (see above)"
   else
     svc=$(ssh_service) || die "an SSH server is running, but not as the ssh or sshd systemd service, so update_ssh can't turn it off"
     as_root systemctl disable --now "$svc" || die "couldn't turn off the SSH server (see above)"
@@ -489,10 +495,26 @@ server_needs() {
       [ "$(cat /etc/ssh/sshd_config.d/01-dotfiles-keys-only.conf 2>/dev/null)" != "$KEYS_ONLY" ]
   fi
 }
+# check_shell: warn if your login shell is gone (one version's path from Homebrew, say,
+# after an update). The server then refuses every login, saying only "permission denied".
+check_shell() {
+  local shell
+  if [ -n "$win" ]; then return
+  elif [ -n "$mac" ]; then shell=$(dscl . -read "/Users/$(id -un)" UserShell); shell=${shell#UserShell: }
+  else shell=$(getent passwd "$(id -un)"); shell=${shell##*:}
+  fi
+  if [ -n "$shell" ] && { [ ! -f "$shell" ] || [ ! -x "$shell" ]; }; then
+    incomplete=1
+    echo "update_ssh: your login shell, $shell, doesn't exist or can't be run, so the SSH server refuses every login. Set another, then run update_ssh again:
+  chsh -s /bin/bash" >&2
+  fi
+}
 if [ -n "$server_mode" ]; then  # This is all --server does
+  check_shell
   if server_installed && server_needs; then
     # Bring its setup up to date first, without asking; run it again to turn it on or off
     if [ -n "$win" ]; then win_update; else server_setup; fi
+    [ -n "$incomplete" ] || echo "update_ssh: run 'update_ssh --server' again to turn the SSH server on or off"
   elif server_running; then
     if ask "an SSH server is running here. Turn it off?"; then server_off
     else echo "update_ssh: left the SSH server running"; fi
@@ -565,6 +587,7 @@ for f in "$SSH_DIR"/*; do
 done
 echo "update_ssh: permissions set on $SSH_DIR"
 
+! server_installed || check_shell
 server_setup
 
 # ssh -T exits 1 even on success (GitHub offers no shell), so check the text.
