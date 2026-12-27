@@ -11,6 +11,10 @@ if !FileExist(startup)
     Run("wt.exe")
 }
 
+^+g:: {
+    Run("gvim.exe", EnvGet("USERPROFILE")) ; In your home folder, not this script's
+}
+
 ^+q:: {
     Run("taskkill /f /im explorer.exe", , "Hide")
     Sleep(500)
