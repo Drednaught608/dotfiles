@@ -227,8 +227,9 @@ A type you've set a windowed app for yourself, such as an editor, opens in that 
 | Ctrl+H | `git_log` | recent commits as a graph, as many as fit on screen |
 | Ctrl+/ | `git_branches` | all branches, local and remote, with their upstreams |
 | Ctrl+R | `git_fetch` | fetch, following a change to a remote's default branch |
-| Ctrl+P | `git_sync` | push if you have unpushed commits, otherwise pull |
+| Ctrl+P | `git_sync` | push if you have unpushed commits, otherwise pull; asks what to do after an amend (below) |
 
+- **`git_sync`** asks first when your branch and the one it follows, such as `origin/main`, have split. If you amended or rebased pushed commits here, it offers to force push them. If that was done on another machine, it offers to reset your branch to the remote's version, which keeps uncommitted changes, or stops if they're in the way. It lists the commits on each side first. If both sides have new commits, it only says so and changes nothing. The force push uses `--force-with-lease --force-if-includes` (Git 2.30 or newer), so it can't replace commits you've never had.
 - **`git_commit [message]`** commits with that message instead of opening the editor. Before committing, it lists files that look like secrets (`.env`, keys, credentials) or junk (`node_modules/`, `.DS_Store`, caches) and offers to leave them out.
 - **`git_log [count]`** shows that many commits instead.
 - **`git`** itself is a function: in your home folder it runs `dgit`, except for `git clone`, `git config` and Git's own help.

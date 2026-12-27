@@ -85,8 +85,8 @@ git_fetch() { # Fetches, and follows a remote's HEAD (its default branch) if tha
     return $status
 }
 
-git_sync() { # Pushes when you have unpushed commits, otherwise pulls
-    local out gitdir head= upstream= op=
+git_sync() { # Pushes when you have unpushed commits, otherwise pulls. After an amend, offers to force push it, or to reset to it elsewhere
+    local out gitdir head= upstream= op= branch remote amended= ahead=0 behind=0
     # One call: the repo's folder, then HEAD's commit and its upstream's. With no upstream yet (or
     # no commits, or no branch) it fails, after the folder: then only that is used.
     if out=$(git rev-parse --git-dir HEAD '@{upstream}' 2> /dev/null); then
@@ -107,14 +107,65 @@ git_sync() { # Pushes when you have unpushed commits, otherwise pulls
         echo "A $op is in progress; finish it first."
         return 1
     fi
-    # Whether HEAD has commits its upstream lacks, from what was last fetched (no network)
     if [ -z "$upstream" ]; then
         git push # No upstream yet, so push sets one up (push.autoSetupRemote)
-    elif [ "$head" = "$upstream" ] || git merge-base --is-ancestor "$head" "$upstream"; then
-        git pull --ff-only # Nothing of yours to push (the same, or only behind)
-    else
-        git push
+        return
     fi
+    # How many commits HEAD and its upstream each have that the other lacks, from what was last fetched (no network)
+    [ "$head" = "$upstream" ] || read -r ahead behind <<< "$(git rev-list --left-right --count "$head...$upstream")"
+    if (( ahead == 0 )); then
+        # Nothing of yours to push, so pull, in its two steps
+        git fetch && upstream=$(git rev-parse '@{upstream}') || return
+        if [ "$head" = "$upstream" ]; then
+            echo "Already up to date."
+            return
+        elif git merge-base --is-ancestor "$head" "$upstream"; then
+            git merge --ff-only '@{upstream}'
+            return
+        fi
+        amended=there # What you have was all on the remote, and now isn't
+    elif (( behind == 0 )); then
+        git push
+        return
+    fi
+    # Each has commits the other lacks. If one side's were all on the other before, they were
+    # replaced there (amended or rebased); if not, both are new, and that's for you to sort out.
+    branch=$(git rev-parse --abbrev-ref HEAD) remote=$(git rev-parse --abbrev-ref '@{upstream}')
+    if [ -z "$amended" ]; then
+        if git_had "$branch" "$upstream"; then amended=here
+        elif git_had "$remote" "$head"; then amended=there
+        fi
+    fi
+    echo "Only on $branch:"
+    git --no-pager log --oneline -n 10 "$upstream..$head"
+    echo "Only on $remote:"
+    git --no-pager log --oneline -n 10 "$head..$upstream"
+    case $amended in
+        here) printf '%s was amended here. Force push it, with lease? [y/n] ' "$branch" ;;
+        there) printf '%s was amended elsewhere. Reset %s to it? [y/n] ' "$remote" "$branch" ;;
+        *)
+            echo "Both have new commits, so nothing was changed. Merge or rebase them yourself."
+            return 1 ;;
+    esac
+    git_commit_key
+    echo "$REPLY"
+    if [[ $REPLY != [yY] ]]; then
+        echo "Aborted, nothing changed."
+        return 1
+    elif [ "$amended" = here ]; then
+        # The remote refuses if it has changed since the last fetch, and Git if that brought in new commits
+        git push --force-with-lease --force-if-includes && return
+        echo "If $remote has changed, git_fetch and try again."
+        return 1
+    else
+        git checkout -B "$branch" "$upstream" # A reset that keeps uncommitted changes, or stops if they're in the way
+    fi
+}
+git_had() { # Whether branch $1 ever had commit $2, by this repo's record of where it's been (its reflog)
+    local been first out
+    been=$(git reflog show --format=%H "$1" -- 2> /dev/null) && [ -n "$been" ] || return
+    first=$(git rev-parse -q --verify "$1@{$(printf '%s\n' "$been" | wc -l | tr -d ' ')}" 2> /dev/null) # Where it was before the oldest entry
+    out=$(printf '%s\n' "$2" "^${been//$'\n'/$'\n^'}" ${first:+"^$first"} | git rev-list -n 1 --stdin) && [ -z "$out" ]
 }
 
 git_log() { # git_log [count]: the last count commits; by default 11, or as many as fit on screen
