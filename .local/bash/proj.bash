@@ -12,15 +12,23 @@
 # Photo-Gallery's index.html in your browser. Opening a script may run it. With
 # a dot first it looks only where you are, in the whole repo if you're in one:
 # "proj -o . index".
+#
+# When what it prints goes to another command, it prints the path that -o would open,
+# and you stay where you are: "proj photo index | open" or "cp "$(proj photo index)" .".
 
 proj() {
-    local root found=() line keys guess words=() proj_files= here= base name=
+    local root found=() line keys guess words=() proj_files= print= here= base name=
     for line; do
         case $line in
             -o | --open) proj_files=all ;;
             *) words+=("$line") ;;
         esac
     done
+    [ -n "$proj_files" ] || [ -t 1 ] || print=1 proj_files=all
+    if [ -n "$print" ] && [ -z "${words[0]-}" ]; then
+        proj --help >&2 # Not for the other command
+        return 1
+    fi
     case ${words[0]-} in
         '' | -h | --help)
             while IFS= read -r line && [ -n "$line" ]; do # This file's header
@@ -32,6 +40,9 @@ proj() {
             if [ -z "$proj_files" ]; then
                 echo "proj: . is for opening a file from here, with -o" >&2
                 return 1
+            elif (( ${#words[@]} == 1 )) && [ -n "$print" ]; then
+                echo "$PWD"
+                return
             elif (( ${#words[@]} == 1 )); then
                 echo "${PWD##*/}"
                 open .
@@ -74,20 +85,22 @@ proj() {
             return 1
         fi
         keys=${keys:0:${#found[@]}}
-        for line in "${!found[@]}"; do printf '  %s  %s\n' "${keys:line:1}" "$name${found[line]##*//}"; done
-        printf 'Which one? (q aborts) ' # Enter and Ctrl+C abort too
+        for line in "${!found[@]}"; do printf '  %s  %s\n' "${keys:line:1}" "$name${found[line]##*//}"; done >&2
+        printf 'Which one? (q aborts) ' >&2 # Enter and Ctrl+C abort too
         _proj_key "$keys"
-        echo "$REPLY"
+        echo "$REPLY" >&2
         [ "$REPLY" != q ] || return 1
         keys=${keys%"$REPLY"*} # The keys before it, as many as its place in the list
         line=${found[${#keys}]}
     elif [ "$guess" = closest ]; then
         echo "proj: closest to '${words[*]}' is ${line##*//}" >&2
-    elif [ -n "$proj_files" ]; then
+    elif [ -n "$proj_files" ] && [ -z "$print" ]; then
         echo "$name${line##*//}"
     fi
     line=${line/\/\///}
-    if [ -n "$proj_files" ]; then
+    if [ -n "$print" ]; then
+        echo "$base/$line"
+    elif [ -n "$proj_files" ]; then
         open "$base/$line"
     else
         cd -- "$base/$line"
@@ -356,13 +369,11 @@ _proj_here() {
         list=$(cd -- "./$up" && command git -c core.quotePath=off ls-files --cached --others --exclude-standard)
     else # What's below, but not in hidden folders or ones of downloaded or built files
         list=$(find . -type d \( -name '.?*' -o -name node_modules -o -name __pycache__ -o -name venv \) -prune \
-            -o ! -type d -print 2> /dev/null | head -n $((limit + 1)))
+            -o ! -type d -print 2> /dev/null | sed 's|^\./||' | head -n $((limit + 1)))
         if (( $(wc -l <<< "$list") > limit )); then
             echo many
             return
         fi
-        list=${list//$'\n./'/$'\n'}
-        list=${list#./}
     fi
     printf 'here\n%s\n' "$up"
     [ -z "${words// /}" ] || printf '\t0\t\t%s\n%s\n' "$words" "$list" | _proj_rank "./$up" | cut -f 2-

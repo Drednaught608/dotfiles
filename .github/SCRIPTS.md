@@ -12,6 +12,7 @@ The scripts that come with the dotfiles live in [`~/.local/scripts`](../.local/s
 - [snip](#snip): file snippets for new projects
 - [send](#send): send files to your devices with Taildrop
 - [proj](#proj): go to one of your projects
+- [open](#open): open files, folders and links in their apps
 - [Git keys and functions](#git-keys-and-functions)
 - [Other shell additions](#other-shell-additions)
 
@@ -177,13 +178,41 @@ If nothing matches, it looks for the closest project instead, allowing for typos
 
 A project is a folder with files or a `.git` in it; folders that hold only other folders just group them. `proj` is a shell function, not a script, since a script can't change your shell's folder.
 
-With `-o` or `--open`, anywhere after `proj`, it opens the project's folder instead, or a file in it if some of the words fit one, and your shell stays where it is. Each file opens as [`open`](#other-shell-additions) would open it, so opening a script may run it. It leaves out files Git ignores and repos inside the project. With a dot before the words, it only looks where you are, in the same places as `:Find` below, and never goes on to other projects.
+With `-o` or `--open`, anywhere after `proj`, it opens the project's folder instead, or a file in it if some of the words fit one, and your shell stays where it is. Each file opens as [`open`](#open) would open it, so opening a script may run it. It leaves out files Git ignores and repos inside the project. With a dot before the words, it only looks where you are, in the same places as `:Find` below, and never goes on to other projects.
+
+When its output goes to another command, `proj` prints the full path of what `-o` would open instead, and your shell stays where it is:
+
+```bash
+proj photo index | open      # the same as proj -o photo index
+cp "$(proj photo index)" .   # or use the path in any command
+```
 
 In Vim, `:proj` does the same for Vim's folder, from the same matching. It's in [`.vimrc_plugins`](../.vimrc_plugins), as the command `:Proj`. It can open a file too: when only some of the words fit a project's name, it looks for the rest among the project's files, so `:proj photo index` goes to `Photo-Gallery` and opens its `index.html`. It leaves out files Git ignores, repos inside the project, and images and other files that aren't text.
 
 `:Find`, or `<Leader>f`, uses the same matching to open a file from where you are, without changing Vim's folder: `:Find index`. It searches the whole repo you're in, your dotfiles if you're in `~`, or anywhere else the current folder and below. More words narrow it down by folder: `:Find api index`. `:Proj . index` does the same.
 
 If nothing there fits several words, `:Find` looks in your other projects as `:Proj` does, so `:Find photo index` also goes to `Photo-Gallery` and opens its `index.html`. It only goes to a project to open a file in it, never for a project's name alone or a typo. With a slash instead of a space, as in `:Find api/index`, it only looks where you are.
+
+## open
+
+[`open`](../.local/bash/open.bash) opens files, folders and links in their apps, the same way on Windows, macOS and Linux.
+
+```bash
+open                        # this folder, in Explorer, Finder or the file manager
+open notes.pdf photo.png    # each in its app
+open https://example.com    # in the browser
+open build.py               # runs here, in the terminal
+proj photo index | open     # what another command prints, one path or link per line
+open --help                 # show how to use it
+```
+
+Scripts and console programs run in your terminal, from their own folder, so what they print stays: any file starting with `#!`, and Python, Bash, JavaScript, TypeScript, Ruby, Perl, PHP, Lua, R, Julia, Dart, Java, Go and PowerShell files by their endings. Each needs its language installed. So do programs: `.bat`, `.cmd` and each `.exe` that isn't a windowed one on Windows, and executables on Linux and macOS.
+
+A type you've set a windowed app for yourself, such as an editor, opens in that instead: Open with > Always on Windows, Get Info > Open with > Change All on macOS, and your file manager's default app on Linux.
+
+- **Windows:** it takes `C:\...` paths (quoted) as well as `/c/...`, and links like `shell:Downloads` or `ms-settings:`.
+- **macOS:** with any option, it's the built-in `open`: `open -a Safari page.html`.
+- **Linux:** it opens apps with `xdg-open`, from the `xdg-utils` package.
 
 ## Git keys and functions
 
@@ -216,6 +245,5 @@ git mode     # the mode of each new file, and mode changes, in what's staged
 
 [`os_specific.bash`](../.local/bash/os_specific.bash) adds, for each system:
 
-- **`open <file, folder or link>...`** opens each in its app: a folder in Explorer, Finder or the file manager, a link in the browser. On Windows it's a function that also takes `C:\...` paths (quoted) and links like `shell:Downloads` or `ms-settings:`, and says so when a path doesn't exist. There, scripts and console programs run in your terminal, from their own folder, so their output stays: any file starting with `#!`, each `.exe` that isn't a windowed one, `.bat` and `.cmd`, and Python, Bash, JavaScript, TypeScript, Ruby, Perl, PHP, Lua, R, Julia, Dart, Java, Go and PowerShell files by their endings. Each needs its language installed. A type you've set a windowed app for in Windows (Open with > Always), such as an editor, opens in that instead. On macOS it's the built-in `open`; on Linux it runs `xdg-open`.
 - **`ls`** with colors.
 - On Windows, a Bash started by Windows' own Vim in a `C:/...` folder switches to the `/c/...` form, so the prompt shows `~`.

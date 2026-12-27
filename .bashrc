@@ -46,6 +46,7 @@ fi
 # Source os-specific & local Bash settings if they exist
 [ ! -f ~/.local/bash/os_specific.bash ] || source ~/.local/bash/os_specific.bash
 [ ! -f ~/.local/bash/git_functions.bash ] || source ~/.local/bash/git_functions.bash
+[ ! -f ~/.local/bash/open.bash ] || source ~/.local/bash/open.bash
 [ ! -f ~/.local/bash/proj.bash ] || source ~/.local/bash/proj.bash
 [ ! -f ~/.bash_aliases ] || source ~/.bash_aliases
 [ ! -f ~/.bash_local ] || source ~/.bash_local
