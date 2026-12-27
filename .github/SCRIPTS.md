@@ -170,6 +170,7 @@ proj web photo      # go to ~/Projects/Web/Photo-Gallery
 proj -o photo       # open that folder in Explorer, Finder or the file manager
 proj -o photo index # open its index.html in the browser
 proj -o . index     # open the index.html where you are
+proj photo -- git pull # run a command in that folder
 ```
 
 The words can be any part of the project's name or the folders it's in, in any order, and capitals and punctuation don't matter. Capitals you type do settle a tie, though: `Main` prefers `Main.java` to `main.py`, while `main` treats them the same. The project's name counts for more than its folders, and a whole name for more than part of one. Initials work too, like `pg` for `Photo-Gallery`. If several projects fit equally well, it lists them to pick from with one key press; `q`, Enter or Ctrl+C aborts.
@@ -179,6 +180,8 @@ If nothing matches, it looks for the closest project instead, allowing for typos
 A project is a folder with files or a `.git` in it; folders that hold only other folders just group them. `proj` is a shell function, not a script, since a script can't change your shell's folder.
 
 With `-o` or `--open`, anywhere after `proj`, it opens the project's folder instead, or a file in it if some of the words fit one, and your shell stays where it is. Each file opens as [`open`](#open) would open it, so opening a script may run it. It leaves out files Git ignores and repos inside the project. With a dot before the words, it only looks where you are, in the same places as `:Find` below, and never goes on to other projects.
+
+With `--` and a command, it runs that command in the project's folder, and your shell stays where it is. If the words fit a file, the command runs in the file's folder with the file added at the end, so `proj photo index -- vim` edits it. Your aliases and functions work too. If only a misspelling matches, it names the closest project but doesn't run anything.
 
 When its output goes to another command, `proj` prints the full path of what `-o` would open instead, and your shell stays where it is:
 

@@ -1,6 +1,7 @@
 # proj - go to one of your projects in ~/projects or ~/Projects.
 #
 #   proj [-o] <word>...
+#   proj <word>... -- <command>
 #
 # Give any words from its name or the folders it's in, in any order. Capitals
 # and punctuation don't matter: "proj web photo" finds Web/Photo-Gallery.
@@ -13,19 +14,28 @@
 # a dot first it looks only where you are, in the whole repo if you're in one:
 # "proj -o . index".
 #
+# With -- and a command, it runs that in the project's folder, and you stay where you
+# are: "proj photo -- git pull". If the words fit a file, it runs in the file's folder,
+# with the file added at the end: "proj photo index -- vim".
+#
 # When what it prints goes to another command, it prints the path that -o would open,
 # and you stay where you are: "proj photo index | open" or "cp "$(proj photo index)" .".
 
 proj() {
-    local root found=() line keys guess words=() proj_files= print= here= base name=
+    local root found=() line keys guess words=() proj_files= print= here= base name= run= command=()
     for line; do
+        [ -z "$run" ] || { command+=("$line"); continue; }
         case $line in
+            --) run=1 proj_files=all ;;
             -o | --open) proj_files=all ;;
             *) words+=("$line") ;;
         esac
     done
     [ -n "$proj_files" ] || [ -t 1 ] || print=1 proj_files=all
-    if [ -n "$print" ] && [ -z "${words[0]-}" ]; then
+    if [ -n "$run" ] && [ -z "${command[0]-}" ]; then
+        echo "proj: -- needs a command after it" >&2
+        return 1
+    elif [ -n "$print$run" ] && [ -z "${words[0]-}" ]; then
         proj --help >&2 # Not for the other command
         return 1
     fi
@@ -43,8 +53,12 @@ proj() {
             elif (( ${#words[@]} == 1 )) && [ -n "$print" ]; then
                 echo "$PWD"
                 return
+            elif (( ${#words[@]} == 1 )) && [ -n "$run" ]; then
+                _proj_name "${PWD##*/}"
+                _proj_run . "${command[@]}"
+                return
             elif (( ${#words[@]} == 1 )); then
-                echo "${PWD##*/}"
+                _proj_name "${PWD##*/}"
                 open .
                 return
             fi
@@ -93,19 +107,38 @@ proj() {
         keys=${keys%"$REPLY"*} # The keys before it, as many as its place in the list
         line=${found[${#keys}]}
     elif [ "$guess" = closest ]; then
-        echo "proj: closest to '${words[*]}' is ${line##*//}" >&2
+        echo "proj: closest to '${words[*]}' is ${line##*//}${run:+, so nothing was run}" >&2
+        [ -z "$run" ] || return 1 # Too risky on a guess
     elif [ -n "$proj_files" ] && [ -z "$print" ]; then
-        echo "$name${line##*//}"
+        _proj_name "$name${line##*//}"
     fi
     line=${line/\/\///}
     if [ -n "$print" ]; then
         echo "$base/$line"
+    elif [ -n "$run" ]; then
+        _proj_run "$base/$line" "${command[@]}"
     elif [ -n "$proj_files" ]; then
         open "$base/$line"
     else
         cd -- "$base/$line"
     fi
 }
+
+_proj_name() { # Shows what's being opened or run in, apart from what that prints
+    if [ -t 2 ]; then printf '\e[1;34m[%s]\e[m\n' "$1" # As the prompt shows folders
+    else printf '[%s]\n' "$1"
+    fi >&2
+}
+
+_proj_run() ( # Runs a command in a folder, or in a file's folder with the file as its last argument
+    if [ -d "$1" ]; then cd -- "$1" || return
+    else
+        cd -- "${1%/*}/" || return
+        set -- "$@" "./${1##*/}"
+    fi
+    shift
+    eval "$(printf '%q ' "$@")" # As if typed there, so your aliases work
+)
 
 _proj_key() { # Waits for one of the keys in $1 and sets REPLY to it, or to q for q or Enter
     while :; do
