@@ -55,7 +55,23 @@
     ],
     "profiles": 
     {
-        "defaults": {},
+        "defaults": 
+        {
+            "backgroundImage": "%USERPROFILE%\\.config\\windows-terminal\\japan.jpg",
+            "backgroundImageAlignment": "bottom",
+            "backgroundImageOpacity": 0.3,
+            "backgroundImageStretchMode": "fill",
+            "bellStyle": "none",
+            "closeOnExit": "always",
+            "cursorShape": "filledBox",
+            "font": 
+            {
+                "face": "JetBrains Mono NL",
+                "size": 13
+            },
+            "padding": "0",
+            "scrollbarState": "always"
+        },
         "list": 
         [
             {
@@ -81,12 +97,14 @@
                 "startingDirectory": "%USERPROFILE%"
             },
             {
+                "backgroundImage": null,
                 "commandline": "%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
                 "guid": "{61c54bbd-c2c6-5271-96e7-009a87ff44bf}",
                 "hidden": false,
                 "name": "Windows PowerShell"
             },
             {
+                "backgroundImage": null,
                 "commandline": "%SystemRoot%\\System32\\cmd.exe",
                 "guid": "{0caa0dad-35be-5f56-a8ff-afceeeaa6101}",
                 "hidden": false,
