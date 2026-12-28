@@ -102,5 +102,7 @@ elif [[ $OSTYPE == linux* ]]; then
 
     # Linux Aliases
     alias ls='ls --color=auto --show-control-chars'
+    # Windows folders let anyone write to them, which ls would warn about with a green background
+    [ -z "$WSL_DISTRO_NAME" ] || export LS_COLORS='ow=01;34'
 
 fi

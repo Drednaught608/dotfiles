@@ -162,7 +162,7 @@ The device is its name in your tailnet, or its Tailscale IP. Before sending, `se
 
 ## proj
 
-[`proj`](../.local/bash/proj.bash) goes to one of your projects in `~/projects` or `~/Projects` (`projects` if you have both) from a few words of its path.
+[`proj`](../.local/bash/proj.bash) goes to one of your projects in `~/projects` or `~/Projects` (`projects` if you have both) from a few words of its path. In WSL it looks in your Windows projects too, and if both have one with the same name, you get the Linux one.
 
 ```bash
 proj                # show how to use it

@@ -410,7 +410,8 @@
 
     " :Proj <word>..., the shell's proj for Vim: changes Vim's folder to the project in
     " ~/projects or ~/Projects that fits the words best, asking when several do. If some of
-    " the words fit a project's name and the rest a file in it, opens the file too.
+    " the words fit a project's name and the rest a file in it, opens the file too. In WSL it
+    " looks in your Windows projects too.
     " :Find <word>..., or :Proj . <word>..., only opens a file: one in the repo you're in, of
     " your dotfiles in ~, or else in Vim's folder or below. If none fits, two or
     " more words open the file :Proj would, going to its project. api/index counts as one.
@@ -424,7 +425,8 @@
             return
         endif
         " The projects folder's name, then 'closest' if it took typos to match or 'file' if it
-        " matched files, then the projects, each with a tab and its file if so
+        " matched files, then the projects, each with a tab and its file if so. Windows ones, in
+        " WSL, are full paths.
         let lines = s:ProjBash('proj_files=1; _proj_find', a:words)
         if v:shell_error || len(lines) < 3
             return s:ProjError(join(lines, ' ') =~# '\S' ? join(lines, ' ') : "There's no ~/projects or ~/Projects folder")
@@ -440,7 +442,8 @@
             return
         endif
         let place = split(found, "\t")
-        execute 'cd' fnameescape(expand('~') . '/' . root . '/' . substitute(place[0], '//', '/', ''))
+        let folder = substitute(place[0], '//', '/', '')
+        execute 'cd' fnameescape(folder[0] ==# '/' ? folder : expand('~') . '/' . root . '/' . folder)
         if how ==# 'file'
             execute 'edit' fnameescape(place[1])
             return

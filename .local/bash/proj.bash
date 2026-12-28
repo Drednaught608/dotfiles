@@ -1,25 +1,19 @@
-# proj - go to one of your projects in ~/projects or ~/Projects.
+# proj - go to one of your projects in ~/projects or ~/Projects
 #
-#   proj [-o] <word>...
-#   proj <word>... -- <command>
+#   proj <word>...                go to the project
+#   proj -o <word>...             open its folder, or a file in it (or --open)
+#   proj -o . <word>...           open a file from where you are, or its repo
+#   proj <word>... -- <command>   run a command in its folder
+#   proj <word>... | <command>    give a command its path
 #
-# Give any words from its name or the folders it's in, in any order. Capitals
-# and punctuation don't matter: "proj web photo" finds Web/Photo-Gallery.
-# Initials work too, like pg for Photo-Gallery. If several fit equally well, it
-# asks which one.
+# The words can be any part of its name or the folders it's in, in any order, or
+# initials: "proj web photo" and "proj pg" find Web/Photo-Gallery. Capitals and
+# punctuation don't matter. If several fit equally well, it asks which one.
 #
-# With -o or --open, anywhere after proj, it opens the project's folder instead,
-# or a file in it, and you stay where you are: "proj -o photo index" opens
-# Photo-Gallery's index.html in your browser. Opening a script may run it. With
-# a dot first it looks only where you are, in the whole repo if you're in one:
-# "proj -o . index".
+# If some of the words fit a file, -o opens it, which may run a script, and --
+# adds it to the end of the command: "proj photo index -- vim".
 #
-# With -- and a command, it runs that in the project's folder, and you stay where you
-# are: "proj photo -- git pull". If the words fit a file, it runs in the file's folder,
-# with the file added at the end: "proj photo index -- vim".
-#
-# When what it prints goes to another command, it prints the path that -o would open,
-# and you stay where you are: "proj photo index | open" or "cp "$(proj photo index)" .".
+# In WSL it looks in your Windows projects too, and a Linux copy comes first.
 
 proj() {
     local root found=() line keys guess words=() proj_files= print= here= base name= run= command=()
@@ -113,6 +107,7 @@ proj() {
         _proj_name "$name${line##*//}"
     fi
     line=${line/\/\///}
+    [[ $line != /* ]] || base= line=${line#/} # A Windows one, from WSL
     if [ -n "$print" ]; then
         echo "$base/$line"
     elif [ -n "$run" ]; then
@@ -162,27 +157,47 @@ _proj_key() { # Waits for one of the keys in $1 and sets REPLY to it, or to q fo
 # had to allow for typos, or "file" if some of the words are a file's, which it
 # only tries with $proj_files set: then each project has a tab and its file after.
 # Only files an editor can open count, unless $proj_files is "all". What to show of
-# a project comes after a //, as in Web//Photo-Gallery (see _proj_short).
+# a project comes after a //, as in Web//Photo-Gallery (see _proj_short). In WSL, your
+# Windows projects are there too, as full paths. Until then they only start with a /.
 _proj_find() {
-    local root= dir fits guess=
+    local root= windows= dir line fits guess=
     # A pattern, not a plain name, gives the folder's real capitals where the system ignores
     # them (Windows, macOS). Where both can exist (Linux), projects wins.
     for dir in "$HOME"/[Pp]rojects; do
         [ -d "$dir" ] || continue
         [ -n "$root" ] && [ "${dir##*/}" != projects ] || root=$dir
     done
-    [ -n "$root" ] || return 1
-    fits=$(_proj_match "$root" "$@")
+    if [ -n "$WSL_DISTRO_NAME" ]; then
+        for dir in /mnt/c/Users/*/[Pp]rojects; do
+            [ ! -d "$dir" ] || [ "$dir" -ef "$root" ] || windows=$dir # Not if yours is a link to it
+        done
+    fi
+    [ -n "$root$windows" ] || return 1
+    fits=$(_proj_match "$@")
     if [ -z "$fits" ] && [ -n "$proj_files" ]; then
-        fits=$(_proj_files "$root" "$@")
+        fits=$(_proj_files "$@")
         [ -z "$fits" ] || guess=file
     fi
     if [ -z "$fits" ]; then # Only now allow for typos
         guess=closest
-        fits=$(_proj_closest "$root" "$@")
+        fits=$(_proj_closest "$@")
     fi
-    printf '%s\n%s\n' "${root##*/}" "$guess"
-    [ -z "$fits" ] || printf '%s\n' "$fits" | _proj_short
+    dir=${root:-$windows}
+    printf '%s\n%s\n' "${dir##*/}" "$guess"
+    [ -n "$fits" ] || return 0
+    [ -z "$windows" ] || fits=$(_proj_prefer <<< "$fits")
+    _proj_short <<< "$fits" | while IFS= read -r line; do
+        [[ $line != /* ]] || line=$windows$line
+        printf '%s\n' "$line"
+    done
+}
+
+# _proj_prefer: of the projects it reads, leaves out Windows ones with a Linux one's name
+_proj_prefer() {
+    awk -F '\t' '
+        { line[NR] = $0; name[NR] = $1; sub(/.*\//, "", name[NR]) }
+        !/^\// { linux[name[NR]] = 1 }
+        END { for (n = 1; n <= NR; n++) if (line[n] !~ /^\// || !(name[n] in linux)) print line[n] }'
 }
 
 # _proj_short: puts a second / in each project it reads, before its name, or before
@@ -229,16 +244,21 @@ _proj_list() {
     done
 }
 
-# _proj_match <root> <word>...: the project that fits best, or all that tie.
+# _proj_all: every project, from _proj_find's folders, with a / before the Windows ones
+_proj_all() (
+    [ -z "$root" ] || _proj_list "$root"
+    [ -z "$windows" ] || _proj_list "$windows" | sed 's|^|/|'
+)
+
+# _proj_match <word>...: the project that fits best, or all that tie.
 # Every word has to match the project's name or a folder above it, and scores by
 # how well: a name counts for more than a folder, and the start of a word in it
 # for more than the middle. Capitals only break ties: Main fits Main better than
 # main, but main fits both the same. With $partly set, it's instead every project that only
 # some of the words match, its name among them: its score, path and other words.
 _proj_match() (
-    root=$1 paths=()
-    shift
-    while IFS= read -r path; do paths+=("$path"); done < <(_proj_list "$root")
+    paths=()
+    while IFS= read -r path; do paths+=("$path"); done < <(_proj_all)
     set -f # From here an unquoted variable splits into words, but not into file names
     typed=(${*//\// })
     words=("${typed[@]//[![:alnum:]]/}")
@@ -300,7 +320,7 @@ _proj_match() (
             continue
         fi
         [[ $plain != "$joined" ]] || (( score += 50 )) # The whole name, as in "photo gallery"
-        if [ "$name" = "$*" ] || [ "$path" = "$*" ]; then (( score += 100 )); fi # Typed exactly
+        if [ "$name" = "$*" ] || [ "${path#/}" = "$*" ]; then (( score += 100 )); fi # Typed exactly
         (( score = score * 100 + cased ))
         if (( score > best )); then best=$score fits=("$path")
         elif (( score == best )); then fits+=("$path")
@@ -309,28 +329,30 @@ _proj_match() (
     (( best == 0 )) || printf '%s\n' "${fits[@]}"
 )
 
-# _proj_files <root> <word>...: the file that fits best, or all that tie, as its
+# _proj_files <word>...: the file that fits best, or all that tie, as its
 # project, a tab and its path there. Some of the words have to match the project,
 # and all the others the file, which scores as a project does. Of files that tie
 # in the same project, the ones in the fewest folders win.
 _proj_files() {
-    local partly=1 score path rest
+    local partly=1 score path rest dir
     _proj_match "$@" | while IFS=$'\t' read -r score path rest; do
-        printf '\t%s\t%s\t%s\n' "$score" "$path" "$rest"
+        dir=$root/$path
+        [[ $path != /* ]] || dir=$windows$path
+        printf '\t%s\t%s\t%s\t%s\n' "$score" "$path" "$rest" "$dir"
         # From inside it, since Git Bash wouldn't convert a path with [ ] in it for Git
-        (cd -- "$1/$path" && if [ -e .git ]; then
+        (cd -- "$dir" && if [ -e .git ]; then
             command git -c core.quotePath=off ls-files --cached --others --exclude-standard
         else
             _proj_walk
         fi)
-    done | _proj_rank "$1"
+    done | _proj_rank
 }
 
-# _proj_rank <root>: reads each project as a line with a tab before its score, path
-# and words, then its files a line each, and prints the best as _proj_files does
+# _proj_rank: reads each project as a line with a tab before its score, path, words and
+# folder, then its files a line each, and prints the best as _proj_files does
 _proj_rank() {
-    proj_root=$1 proj_files=$proj_files awk -F '\t' '
-        /^\t/ { base = $2; project = $3; count = split($4, words, " "); next } # A project
+    proj_files=$proj_files awk -F '\t' '
+        /^\t/ { base = $2; project = $3; count = split($4, words, " "); dir = $5; next } # A project
         /\/$/ { next } # A repo inside it
         # Not text, so not for an editor
         ENVIRON["proj_files"] != "all" && tolower($0) ~ /\.(png|jpe?g|gif|ico|webp|avif|bmp|psd|mp[34]|wav|ogg|flac|m4a|mov|avi|mkv|webm|ttf|otf|woff2?|eot|zip|gz|7z|rar|tar|jar|pdf|docx?|xlsx?|pptx?|exe|dll|so|o|a|class|pyc|db|sqlite3?)$/ { next }
@@ -371,7 +393,7 @@ _proj_rank() {
             if (name == typed || stem == typed) total += 300 # All of it, as in "photo card"
             if (total < best || (total == best && (project in fits) && folders > fewest[project])) next
             # Git still lists a file you have deleted but not committed
-            path = ENVIRON["proj_root"] "/" project "/" $0
+            path = dir "/" $0
             if ((getline line < path) < 0) next
             close(path)
             if (total > best) {
@@ -409,7 +431,7 @@ _proj_here() {
         fi
     fi
     printf 'here\n%s\n' "$up"
-    [ -z "${words// /}" ] || printf '\t0\t\t%s\n%s\n' "$words" "$list" | _proj_rank "./$up" | cut -f 2-
+    [ -z "${words// /}" ] || printf '\t0\t\t%s\t%s\n%s\n' "$words" "./$up" "$list" | _proj_rank | cut -f 2-
 }
 
 # _proj_walk [<folder>/]: every file here and below, for a project without Git. Not in
@@ -435,12 +457,12 @@ _proj_starts() {
     return 1
 }
 
-# _proj_closest <root> <word>...: for when nothing matches, the project whose
+# _proj_closest <word>...: for when nothing matches, the project whose
 # words take the fewest slips to match, or all that tie. A slip is a letter
 # missing, extra, wrong or swapped with the next: 1 is allowed in 3 to 5
 # letters, 2 in 6 to 8, and 3 in more. Skipped letters (glry) work too.
 _proj_closest() {
-    _proj_list "$1" | awk '
+    _proj_all | awk '
         BEGIN {
             typed = tolower(ARGV[1])
             ARGV[1] = ""
@@ -534,5 +556,5 @@ _proj_closest() {
                 }
             }
             return low
-        }' "${*:2}"
+        }' "$*"
 }
