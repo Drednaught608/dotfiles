@@ -12,7 +12,8 @@
 #
 # On Windows, a path can be 'C:\Users' (quoted, or Bash drops the \) or /c/Users, and
 # shell:Downloads and ms-settings: are links too. On macOS, options work as in its own
-# open, which then does it all: "open -a Safari page.html".
+# open, which then does it all: "open -a Safari page.html". In WSL, your Windows apps open
+# things, but scripts still run in Linux.
 
 unalias open 2> /dev/null # From an older version of these files; it would win over the function
 
@@ -128,10 +129,10 @@ if [[ $OSTYPE == msys* || $OSTYPE == cygwin* ]]; then
     _open_app() {
         local win=$1
         [ ! -e "$1" ] || win=$(cygpath -wa -- "$1")
-        if [[ -e $1 && $win == *,* ]]; then
-            # Explorer splits what it's given at commas, so PowerShell opens these
-            OPEN_PATH=$win powershell.exe -NoProfile -NonInteractive \
-                -Command 'Invoke-Item -LiteralPath $env:OPEN_PATH'
+        if [[ $win == *[,=]* ]]; then
+            # Explorer splits what it's given at these, so PowerShell opens it
+            MSYS2_ENV_CONV_EXCL=OPEN_PATH OPEN_PATH=$win powershell.exe -NoProfile -NonInteractive \
+                -Command '[void][Diagnostics.Process]::Start($env:OPEN_PATH)'
         else
             explorer "$win"
             return 0 # Its own status is 1 even when it worked
@@ -178,6 +179,22 @@ elif [[ $OSTYPE == darwin* ]]; then
                 $1 == "LSHandlerRoleAll" && $3 != "-" { if (fits) print $3; fits = 0 }')
         case $app in '' | com.apple.[Tt]erminal | com.googlecode.iterm2) return 1 ;; esac
     }
+
+elif [ -n "$WSL_DISTRO_NAME" ]; then
+
+    _open_path() { case $1 in .) echo "$PWD" ;; /*) echo "$1" ;; *) echo "$PWD/$1" ;; esac; }
+    _open_app() { # As on Windows
+        local win=$1
+        [ ! -e "$1" ] || win=$(wslpath -wa "$1") || return
+        if [[ $win == *[,=]* ]]; then
+            OPEN_PATH=$win WSLENV=OPEN_PATH powershell.exe -NoProfile -NonInteractive \
+                -Command '[void][Diagnostics.Process]::Start($env:OPEN_PATH)'
+        else
+            explorer.exe "$win"
+            return 0
+        fi
+    }
+    _open_windowed() { return 1; } # Windows' choices are for its own programs
 
 else
 

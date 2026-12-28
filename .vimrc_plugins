@@ -116,19 +116,50 @@
         " (<Leader>e uses :Explore). Sizes: [N] or g:netrw_winsize (default 50), a percent of the
         " window, or lines/columns if negative. Sides: g:netrw_alto/altv ('splitbelow'/'splitright').
         let g:loaded_netrwPlugin = 1
-        " gx opens the URL or file under the cursor; Vims from before 2025 had it from netrw
-        if empty(globpath(&runtimepath, 'plugin/openPlugin.vim'))
-            function! s:Gx() abort
+        " gx opens the URL or file under the cursor, or what's selected; Vims from before 2025 had it from netrw.
+        " In WSL, Vim's own goes through cmd.exe, which breaks links and doesn't find files.
+        if empty(globpath(&runtimepath, 'plugin/openPlugin.vim')) || exists('$WSL_DISTRO_NAME')
+            function! s:UnderCursor() abort
                 let url = matchstr(expand('<cWORD>'), '\%(\%(http\|ftp\|irc\)s\?\|file\)://\S\{-}\ze[^A-Za-z0-9/]*$')
+                return empty(url) ? expand('<cfile>') : url
+            endfunction
+            function! s:Selected() abort " Without its indents and line breaks, for a link that wraps
+                let [first, last] = [getpos("'<")[1 : 2], getpos("'>")[1 : 2]]
+                let lines = getline(first[0], last[0])
+                if visualmode() !=# 'V'
+                    let lines[-1] = matchstr(lines[-1], '^.*\%<' . (min([last[1], len(lines[-1])]) + 1) . 'c.')
+                    let lines[0] = strpart(lines[0], first[1] - 1)
+                endif
+                return join(map(lines, 'substitute(v:val, ''^\s\+\|\s\+$'', "", "g")'), '')
+            endfunction
+            function! s:Gx(target) abort
+                if exists('$WSL_DISTRO_NAME')
+                    return s:GxWsl(a:target =~# '^\a\+://' ? a:target : fnamemodify(a:target, ':p'))
+                endif
                 let opener = has('win32') || has('win32unix') ? 'explorer' : has('mac') ? 'open' : 'xdg-open'
                 if !executable(opener)
                     echohl ErrorMsg | echomsg 'gx: ' . opener . ' not found' | echohl None
                     return
                 endif
-                call job_start([opener, empty(url) ? expand('<cfile>') : url],
+                call job_start([opener, a:target],
                     \ {'stoponexit': '', 'in_io': 'null', 'out_io': 'null', 'err_io': 'null'})
             endfunction
-            nnoremap <silent> gx :call <SID>Gx()<CR>
+            " As open in ~/.local/bash/open.bash does it, but without running scripts
+            function! s:GxWsl(target) abort
+                let code = 'source ~/.local/bash/open.bash; [[ -e $1 || $1 == *://* ]] || exit 3; run=();
+                    \ [ ! -f "$1" ] || _open_runner "$1"; (( ${#run[@]} == 0 )) || exit 4;
+                    \ [[ $1 == *://* || $(tr A-Z a-z <<< "$1") != *.@(exe|com|bat|cmd|msi|vbs|lnk) ]] || exit 4;
+                    \ _open_app "$1"'
+                call system('bash -O extglob -c ' . shellescape(code) . ' gx ' . shellescape(a:target))
+                if v:shell_error
+                    let name = fnamemodify(a:target, ':t')
+                    echohl ErrorMsg | echomsg 'gx: ' . (v:shell_error == 3 ? name . ' not found' :
+                        \ v:shell_error == 4 ? name . ' is a script or program (gf edits it)' :
+                        \ "couldn't open " . name) | echohl None
+                endif
+            endfunction
+            nnoremap <silent> gx :call <SID>Gx(<SID>UnderCursor())<CR>
+            xnoremap <silent> gx :<C-u>call <SID>Gx(<SID>Selected())<CR>
         endif
         function! s:Size(count, length) abort
             let size = a:count > 0 ? a:count : get(g:, 'netrw_winsize', 50)

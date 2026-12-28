@@ -198,7 +198,7 @@ If nothing there fits several words, `:Find` looks in your other projects as `:P
 
 ## open
 
-[`open`](../.local/bash/open.bash) opens files, folders and links in their apps, the same way on Windows, macOS and Linux.
+[`open`](../.local/bash/open.bash) opens files, folders and links in their apps, the same way on Windows, macOS and Linux. In WSL, your Windows apps open them.
 
 ```bash
 open                        # this folder, in Explorer, Finder or the file manager
@@ -250,4 +250,5 @@ git mode     # the mode of each new file, and mode changes, in what's staged
 [`os_specific.bash`](../.local/bash/os_specific.bash) adds, for each system:
 
 - **`ls`** with colors.
+- **`wsl`** on Windows starts in your Linux home, or in the Windows folder you give it first, as in `wsl .` or `wsl ../folder`. A folder needs a slash in it (`wsl folder/`), or it's taken as a command. Paths in commands work too, both Linux ones and Git Bash's: `wsl ls /etc /c/Users`.
 - On Windows, a Bash started by Windows' own Vim in a `C:/...` folder switches to the `/c/...` form, so the prompt shows `~`.

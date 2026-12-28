@@ -9,6 +9,23 @@ if [[ $OSTYPE == msys* || $OSTYPE == cygwin* ]]; then
     # SSH server's keys through as raw codes (;29;0;1;8;1_...) at the start of a session.
     # Git's own commands still use Git's ssh; this is only the ssh you type.
     alias ssh="${SYSTEMROOT//\\//}/System32/OpenSSH/ssh.exe"
+    # wsl starts in your Linux home, or in the Windows folder given first: wsl . or wsl ../folder.
+    # Without a slash it's a command, as usual. Git Bash would change Linux paths to Windows
+    # ones, so they go as typed, and only those on a Windows drive change: /c/ is /mnt/c/ there.
+    wsl() {
+        local start=() args=() arg drive='^/[a-z](/|$)'
+        if (( $# == 0 )) || [ "$1" = "$HOME" ]; then # What Bash makes of ~
+            start=('~')
+        elif [[ $1 == . || $1 == .. || $1 == [!/]*/* || $1 =~ $drive ]] && [ -d "$1" ]; then
+            start=(--cd "$(cygpath -ma -- "$1")")
+        fi
+        [ -z "${start[0]}" ] || shift
+        for arg; do
+            [[ ! $arg =~ $drive || ! -d ${arg:0:2}/ ]] || arg=/mnt$arg
+            args+=("$arg")
+        done
+        MSYS_NO_PATHCONV=1 command wsl "${start[@]}" "${args[@]}"
+    }
 
     # snip: Tab on its first argument offers your snippets (the folders in ~/.config/snip);
     # anywhere else, or when no snippet matches, Bash completes files here as usual
