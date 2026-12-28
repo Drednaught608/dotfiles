@@ -81,7 +81,7 @@
                 "backgroundImageStretchMode": "fill",
                 "bellStyle": "none",
                 "closeOnExit": "always",
-                "commandline": "C:\\Program Files\\Git\\bin\\bash.exe",
+                "commandline": "bash",
                 "cursorShape": "filledBox",
                 "font": 
                 {
