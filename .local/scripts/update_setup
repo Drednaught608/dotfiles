@@ -5,9 +5,10 @@
 #
 #   update_setup   check the SSH key (deriving it if there's none), then install
 #                  the fonts and, on Windows, link Windows Terminal's settings
+#                  and start the AutoHotkey shortcuts, if it's installed
 #
-# Each step is its own script, run here in turn: update_ssh, then
-# update_terminal. To redo just one, run that script instead.
+# Each step is its own script, run here in turn: update_ssh, update_terminal,
+# then shortcuts.ahk. To redo just one, run that script instead.
 
 SCRIPTS=$HOME/.local/scripts
 KEY=$HOME/.ssh/id_ed25519
@@ -19,7 +20,7 @@ case $# in
   0) ;;
   *)
     case $1 in
-      -h|--help) sed -n '2,10s/^# \{0,1\}//p' "$0"; exit ;;
+      -h|--help) sed -n '2,11s/^# \{0,1\}//p' "$0"; exit ;;
       *) echo "update_setup: unknown option '$1'; see: update_setup --help" >&2; exit 2 ;;
     esac ;;
 esac
@@ -47,7 +48,12 @@ case $(uname -s) in
     "$SCRIPTS/update_terminal" || {
       warn "Windows Terminal isn't using the dotfiles settings yet; fix what's described above, then run: update_terminal"
       status=1
-    } ;;
+    }
+    # Windows opens .ahk files: AutoHotkey is installed. The script adds itself to Startup.
+    if MSYS_NO_PATHCONV=1 reg.exe query 'HKCR\.ahk' > /dev/null 2>&1; then
+      say "Starting the AutoHotkey shortcuts"
+      explorer.exe "$(cygpath -w "$HOME/.config/autohotkey/shortcuts.ahk")" # Its exit status is always 1
+    fi ;;
   *)
     say "Installing the dotfiles fonts"
     "$SCRIPTS/update_terminal" || {

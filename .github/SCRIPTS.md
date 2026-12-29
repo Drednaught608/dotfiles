@@ -62,6 +62,7 @@ It's for a new machine: on one already set up, it would reset your dotfiles to t
 
 1. [`update_ssh`](#update_ssh) on your existing `~/.ssh/id_ed25519`, or, if there isn't one, `update_ssh --derive` to create it from your master password.
 2. [`update_terminal`](#update_terminal), which installs the fonts and, on Windows, makes Windows Terminal use the dotfiles settings.
+3. On Windows with AutoHotkey installed, [`shortcuts.ahk`](../.config/autohotkey/shortcuts.ahk), which also makes itself start with Windows.
 
 To redo just one step, run that script instead.
 

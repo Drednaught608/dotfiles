@@ -20,7 +20,7 @@ curl -fsSL https://raw.githubusercontent.com/Drednaught608/dotfiles/main/.github
 & "$env:ProgramFiles\Git\bin\bash.exe" -c "curl -fsSL https://raw.githubusercontent.com/Drednaught608/dotfiles/main/.github/install.sh | bash"
 ```
 
-The [install script](install.sh) clones the dotfiles into `$HOME`, backing up any file it would overwrite to `~/.local/share/dotfiles/backup-<timestamp>/`. Then it sets up your SSH key, installs the fonts and, on Windows, points Windows Terminal at the dotfiles settings.
+The [install script](install.sh) clones the dotfiles into `$HOME`, backing up any file it would overwrite to `~/.local/share/dotfiles/backup-<timestamp>/`. Then it sets up your SSH key, installs the fonts and, on Windows, points Windows Terminal at the dotfiles settings and starts the AutoHotkey shortcuts (if it's installed).
 
 It's for a new machine: on one already set up, it would reset your dotfiles to the last push. To redo just the setup, run:
 

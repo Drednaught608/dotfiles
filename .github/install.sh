@@ -9,7 +9,7 @@
 #      permissions and checks the key authenticates to GitHub (with no
 #      ~/.ssh/id_ed25519, it first derives the key from your master password),
 #      and update_terminal installs the fonts and, on Windows, links Windows
-#      Terminal's settings
+#      Terminal's settings and starts the AutoHotkey shortcuts (if installed)
 #
 # Files the reset overwrites, and any previous dgit repo, are moved into
 # ~/.local/share/dotfiles first. This is for a new machine: on one already set
