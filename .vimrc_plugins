@@ -252,6 +252,10 @@
             " The MinGW ctags first on PATH sorts with an external sort, which is Windows'
             " sort.exe outside Git Bash and fails: use scoop's, which sorts internally
             let g:gutentags_ctags_executable = expand('~') . '/scoop/apps/universal-ctags/current/ctags.exe'
+            let g:gutentags_enabled = executable(g:gutentags_ctags_executable)
+        else
+            " Quietly off without ctags, or with macOS' old one, which can't do this (and prints no name)
+            let g:gutentags_enabled = system('ctags --version') =~# 'Ctags'
         endif
     endif
     if !empty(glob(plugin_dir . "vim-sleuth"))
