@@ -6,13 +6,17 @@
 # <device> is its name in your tailnet (or its Tailscale IP). Taildrop sends
 # only to your own devices, and only while they're online; on the device, the
 # files arrive where Taildrop puts them (Downloads, or its Taildrop prompt).
+# In WSL, Windows' Tailscale sends them.
 
 die() { echo "send: $*" >&2; exit 1; }
 usage() { printf 'send: %s\nusage: send <device> <file>...\n' "$*" >&2; exit 2; }
 
+tailscale=tailscale where=
+[ -z "$WSL_DISTRO_NAME" ] || tailscale=tailscale.exe where=' in Windows'
+
 # The devices Taildrop can send to, one per line: "<ip><tab><name>", then
 # "<tab>offline; ..." for one that's offline
-targets() { tailscale file cp --targets; }
+targets() { "$tailscale" file cp --targets; }
 
 case ${1-} in
   '' | -h | --help)
@@ -23,8 +27,8 @@ case ${1-} in
       [[ $line == '#!'* ]] || { line=${line#\#}; out+=("${line# }"); }
     done < "$0"
     out+=('')
-    if ! command -v tailscale > /dev/null; then
-      out+=("Tailscale isn't installed: https://tailscale.com/download")
+    if ! command -v "$tailscale" > /dev/null; then
+      out+=("Tailscale isn't installed$where: https://tailscale.com/download")
     elif ! list=$(targets); then
       out+=("Couldn't ask Tailscale for your devices (is it running and logged in?)")
     elif [ -z "$list" ]; then
@@ -47,8 +51,8 @@ case ${1-} in
 esac
 (( $# >= 2 )) || usage "give a device and at least one file"
 
-command -v tailscale > /dev/null ||
-  die "needs Tailscale's tailscale command; install Tailscale: https://tailscale.com/download"
+command -v "$tailscale" > /dev/null ||
+  die "needs Tailscale's tailscale command; install Tailscale$where: https://tailscale.com/download"
 
 device=$1
 shift
@@ -65,4 +69,12 @@ done <<< "$list"
 [ -n "$found" ] || die "no device '$device' in your tailnet to send to; yours are:${names:- none}"
 [[ $status != offline* ]] || die "'$device' is $status"
 
-tailscale file cp "$@" "$device:"
+if [ -n "$WSL_DISTRO_NAME" ]; then
+  files=()
+  for f; do # As Windows writes their paths
+    f=$(wslpath -w -- "$f") || die "couldn't get the Windows path of one of the files"
+    files+=("$f")
+  done
+  set -- "${files[@]}"
+fi
+"$tailscale" file cp "$@" "$device:"

@@ -1,0 +1,124 @@
+#!/usr/bin/env bash
+# deps - report which programs these dotfiles use, which are missing, and how to
+# get those on this system. It only looks; it never installs anything.
+
+case $# in
+  0) ;;
+  *)
+    case $1 in
+      -h|--help) sed -n '2,3s/^# \{0,1\}//p' "$0"; exit ;;
+      *) echo "deps: unknown option '$1'; see: deps --help" >&2; exit 2 ;;
+    esac ;;
+esac
+
+if [ -t 1 ] && [ -z "${NO_COLOR-}" ]; then B=$'\e[1m' G=$'\e[32m' Y=$'\e[33m' R=$'\e[31m' N=$'\e[0m'; else B= G= Y= R= N=; fi
+
+pm= install=
+case $(uname -s) in
+  MINGW*|MSYS*|CYGWIN*) os=windows pm=scoop install='scoop install' ;;
+  Darwin) os=mac ;; # No package manager: addresses instead
+  *)
+    os=linux
+    if command -v apt-get > /dev/null; then pm=apt install='sudo apt install'
+    elif command -v dnf > /dev/null; then pm=dnf install='sudo dnf install'
+    elif command -v pacman > /dev/null; then pm=pacman install='sudo pacman -S'
+    elif command -v apk > /dev/null; then pm=apk install='sudo apk add'
+    fi ;;
+esac
+# A desktop to copy to and open windows on, unlike a server
+desktop=; [ "$os" != linux ] || [ -z "$DISPLAY$WAYLAND_DISPLAY" ] || desktop=1
+
+status=0 packages=() others=()
+
+# has <command>. at_least <version> <lowest>: each has up to three numbers
+has() { type -P "$1" > /dev/null; }
+at_least() {
+  local IFS=. i
+  local have=($1) want=($2)
+  for i in 0 1 2; do
+    (( 10#${have[i]:-0} == 10#${want[i]:-0} )) || { (( 10#${have[i]:-0} > 10#${want[i]:-0} )); return; }
+  done
+}
+
+# group <title>, then for each program:
+#   row <0 if it's here> <name> <what it's for> <how to get it> [<package manager>=<package>...]
+# How to get it is an address or a sentence, used where no package is named for this system.
+group() { need=$1; printf '%s%s%s\n' "$B" "$1" "$N"; }
+row() {
+  local ok=$1 name=$2 use=$3 get=$4 p package=
+  shift 4
+  if [ "$ok" = 0 ]; then
+    printf '  %sok%s       %-31s %s\n' "$G" "$N" "$name" "$use"
+    return
+  fi
+  if [ "$need" = Required ]; then status=1 p=$R; else p=$Y; fi
+  printf '  %smissing%s  %-31s %s\n' "$p" "$N" "$name" "$use"
+  for p; do [ "${p%%=*}" != "$pm" ] || package=${p#*=}; done
+  if [ -n "$package" ]; then packages+=("$package"); else others+=("$name: $get"); fi
+}
+# all <package>: the same name in each Linux package manager
+all() { echo "apt=$1 dnf=$1 pacman=$1 apk=$1"; }
+
+gitweb=https://git-scm.com/downloads
+[ "$os" != windows ] || gitweb="reinstall Git for Windows, which includes it (https://gitforwindows.org)"
+[ "$os" != mac ] || gitweb="run: xcode-select --install"
+
+group Required
+v=; [[ $(git --version 2> /dev/null) =~ [0-9]+(\.[0-9]+)+ ]] && v=${BASH_REMATCH[0]}
+at_least "$v" 2.37; row $? "Git 2.37+${v:+ (has $v)}" "everything" "$gitweb" $(all git)
+v=; if has vim; then
+  about=$(vim --version 2> /dev/null)
+  [[ $about =~ IMproved\ ([0-9]+\.[0-9]+) ]] && v=${BASH_REMATCH[1]}
+  [[ $about =~ Included\ patches:\ ([0-9,\ -]*[ -])?([0-9]+) ]] && v=$v.${BASH_REMATCH[2]}
+fi
+at_least "$v" 8.0.1394; row $? "Vim 8.0.1394+${v:+ (has $v)}" "the editor and its plugins" "https://www.vim.org/download.php" $(all vim)
+has curl; row $? "curl" "installing, and Vim's plugins" "$gitweb" $(all curl)
+has ssh && has ssh-keygen; row $? "ssh and ssh-keygen" "using your SSH key" "$gitweb" apt=openssh-client dnf=openssh-clients pacman=openssh apk=openssh-client
+[ -f ~/.ssh/id_ed25519 ]; row $? "Your SSH key" "GitHub, and signing commits" "run: update_ssh --derive (or copy your key pair into ~/.ssh, then run: update_ssh)"
+if [ "$os" = linux ]; then
+  ls -d --show-control-chars / > /dev/null 2>&1; row $? "GNU coreutils" "the ls aliases" "install GNU coreutils" $(all coreutils)
+elif [ "$os" = windows ]; then
+  sys=$(cygpath -u "$SYSTEMROOT")/System32
+  [ -f "$sys/OpenSSH/ssh.exe" ]; row $? "Windows' OpenSSH client" "the ssh you type" "Settings > System > Optional features"
+  # Programs outside Git Bash find bash by the PATH in Windows' settings; System32 comes before it
+  for k in 'HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment' 'HKCU\Environment'; do
+    MSYS_NO_PATHCONV=1 reg.exe query "$k" /v Path 2> /dev/null
+  done | tr -d '\r' | grep -qiE '\\Git\\(current\\)?bin\\?(;|$)'
+  row $? "Git's bin on Windows' PATH" "bash in Windows Terminal and gVim" "add it to Path in Windows' environment variables, above Git's usr\\bin"
+  [ ! -e "$sys/bash.exe" ]; row $? "No bash.exe in System32" "bash being Git's, not WSL's" "turn off Windows Subsystem for Linux in Windows' features (WSL 2 doesn't need it)"
+fi
+
+echo
+group Optional
+if [ "$os" = windows ]; then [ -f ~/scoop/apps/universal-ctags/current/ctags.exe ] # The one .vimrc_plugins uses
+else [[ $(ctags --version 2> /dev/null) == *Ctags* ]]; fi # Apple's own has no name to show
+row $? "Universal Ctags" "Ctrl+] in Vim" "https://ctags.io" scoop=extras/universal-ctags apt=universal-ctags dnf=ctags pacman=ctags apk=ctags
+has rg; row $? "ripgrep" "a faster :grep in Vim" "https://github.com/BurntSushi/ripgrep/releases" scoop=ripgrep $(all ripgrep)
+if [ -n "$WSL_DISTRO_NAME" ]; then has tailscale.exe; row $? "Tailscale in Windows" "send" "https://tailscale.com/download"
+else has tailscale; row $? "Tailscale" "send" "https://tailscale.com/download"; fi
+has git-lfs; row $? "Git LFS" "repos that use it" "https://git-lfs.com" scoop=git-lfs $(all git-lfs)
+has openssl; row $? "OpenSSL" "update_ssh --derive" "https://openssl-library.org" $(all openssl)
+if [ "$os" = windows ]; then
+  [ -f ~/scoop/apps/vim/current/gvim.exe ]; row $? "Scoop's Vim and gVim" "gVim, and Vim sharing its swap files" "" scoop=vim
+  has wt; row $? "Windows Terminal" "its settings" "" scoop=extras/windows-terminal
+  MSYS_NO_PATHCONV=1 reg.exe query 'HKCR\.ahk' > /dev/null 2>&1; row $? "AutoHotkey" "the keyboard shortcuts" "" scoop=extras/autohotkey
+elif [ "$os" = linux ]; then
+  [ -f /usr/share/bash-completion/bash_completion ] || [ -f /etc/bash_completion ]
+  row $? "bash-completion" "Tab completing options" "install bash-completion" $(all bash-completion)
+  if [ -n "$desktop" ]; then
+    [[ $about == *+clipboard* ]]; row $? "Vim with a clipboard" "<Leader>y and <Leader>p" "install a Vim built with it" apt=vim-gtk3 dnf=vim-X11 pacman=gvim apk=gvim
+    has fc-cache; row $? "fontconfig" "using the fonts right away" "install fontconfig" $(all fontconfig)
+    [ -n "$WSL_DISTRO_NAME" ] || { has xdg-open; row $? "xdg-open" "open, and gx in Vim" "install xdg-utils" $(all xdg-utils); }
+  fi
+fi
+
+if [ ${#packages[@]} -gt 0 ] || [ ${#others[@]} -gt 0 ]; then
+  printf '\n%sTo get what'\''s missing%s\n' "$B" "$N"
+  [ "$pm" != scoop ] || [ ${#packages[@]} -eq 0 ] || has scoop || echo "  Scoop first: https://scoop.sh"
+  case " ${packages[*]}" in
+    *' extras/'*) [ -d ~/scoop/buckets/extras ] || echo "  scoop bucket add extras" ;;
+  esac
+  [ ${#packages[@]} -eq 0 ] || echo "  $install ${packages[*]}"
+  [ ${#others[@]} -eq 0 ] || printf '  %s\n' "${others[@]}"
+fi
+exit $status

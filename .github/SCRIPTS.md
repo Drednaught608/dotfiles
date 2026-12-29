@@ -8,7 +8,9 @@ The scripts that come with the dotfiles live in [`~/.local/scripts`](../.local/s
 - [install.sh](#installsh): set up a new machine
 - [update_setup](#update_setup): redo the setup after installing
 - [update_ssh](#update_ssh): the SSH key
+- [update_vim](#update_vim): the Vim plugins
 - [update_terminal](#update_terminal): Windows Terminal's settings and the fonts
+- [deps](#deps): the programs these dotfiles use, and what's missing
 - [snip](#snip): file snippets for new projects
 - [send](#send): send files to your devices with Taildrop
 - [proj](#proj): go to one of your projects
@@ -29,6 +31,8 @@ dgit test            # run dgit's test suite
 ```
 
 Everything in `$HOME` is ignored unless you add it, so `dgit status` shows only the files you track. Adding a file is the opt-in, so `dgit add` stages it even past an ignore rule. Paths can be relative or absolute, but any path outside `$HOME` is refused, and so is `$HOME` itself. In your home folder, plain `git` runs `dgit` (see [Git keys and functions](#git-keys-and-functions)).
+
+On Windows, Git records every new file as not executable, so `dgit add` marks new ones that start with `#!` as executable, and says so. Use `dgit add --chmod=-x` for one that shouldn't be.
 
 It refuses anything that could reach all of `$HOME`:
 - `dgit clean`, and `dgit stash --all`.
@@ -61,8 +65,10 @@ It's for a new machine: on one already set up, it would reset your dotfiles to t
 [`update_setup`](../.local/scripts/update_setup) redoes the setup that follows installing, for example after changing the fonts. It's safe to run any time, and never touches the dotfiles repo or your files in it:
 
 1. [`update_ssh`](#update_ssh) on your existing `~/.ssh/id_ed25519`, or, if there isn't one, `update_ssh --derive` to create it from your master password.
-2. [`update_terminal`](#update_terminal), which installs the fonts and, on Windows, makes Windows Terminal use the dotfiles settings.
-3. On Windows with AutoHotkey installed, [`shortcuts.ahk`](../.config/autohotkey/shortcuts.ahk), which also makes itself start with Windows.
+2. [`update_vim`](#update_vim), which installs and updates the Vim plugins.
+3. [`update_terminal`](#update_terminal), which installs the fonts and, on Windows, makes Windows Terminal use the dotfiles settings.
+4. On Windows with AutoHotkey installed, [`shortcuts.ahk`](../.config/autohotkey/shortcuts.ahk), which also makes itself start with Windows.
+5. [`deps`](#deps), which reports any programs you're missing.
 
 To redo just one step, run that script instead.
 
@@ -113,6 +119,16 @@ Who does it:
 
 Without admin rights, it says what still needs doing and to run it again.
 
+## update_vim
+
+[`update_vim`](../.local/scripts/update_vim) makes your Vim plugins match the list in [`~/.vimrc_plugins`](../.vimrc_plugins), without opening Vim:
+
+```bash
+update_vim   # install, update and remove plugins to match the list
+```
+
+It installs what's missing, updates the rest to their latest versions, and removes any that are no longer in the list. It also installs or updates [vim-plug](https://github.com/junegunn/vim-plug), which does the work; Vim gets that by itself too if it's missing. Without any plugins, Vim still works as usual.
+
 ## update_terminal
 
 Windows Terminal's settings live in [`~/.config/windows-terminal/settings.json`](../.config/windows-terminal/settings.json), next to the images they use: the Bash profile's background image (`japan.jpg`) and icon (`bash.png`) (see [CREDITS.md](../.config/windows-terminal/CREDITS.md) for their sources and licences). The settings refer to the images as `%USERPROFILE%\.config\windows-terminal\...`, which works on any machine. Its font, JetBrains Mono NL, is kept with its licence in [`~/.config/fonts`](../.config/fonts) (see its [CREDITS.md](../.config/fonts/CREDITS.md)), since gVim uses it too; the settings name it, `JetBrains Mono NL`, rather than giving a path. To make Windows Terminal use all of this, run [`update_terminal`](../.local/scripts/update_terminal):
@@ -127,6 +143,16 @@ It covers each installed Windows Terminal (the normal and Preview versions, and 
 Close every Windows Terminal window and open it again after linking; opening another window isn't enough, because it joins the one already running. No program may have its settings folder open while it's linked (an editor, an Explorer window, Windows Terminal). The folder it replaces is kept as `<name>.bak-<timestamp>`. Run it again if a reinstall resets Windows Terminal's settings folder.
 
 It also installs the fonts in `~/.config/fonts` (`*.ttf`, `*.otf`) for your user only, which needs no administrator rights, so gVim can use them too. On Windows each is copied into your own fonts folder and registered under `HKCU`, the way Windows does when you choose "Install". On Linux they go in `~/.local/share/fonts` and fontconfig's cache is refreshed; on macOS they go in `~/Library/Fonts`. There, with no Windows Terminal, installing the fonts is all `update_terminal` does. Fonts already installed are left alone. To use another font, put its file in the folder, run `update_terminal`, and set it in the settings.
+
+## deps
+
+[`deps`](../.local/scripts/deps) reports which programs these dotfiles use, what each is for, and which are missing (and whether your SSH key is set up), with the command to install those on this system (Scoop, `apt`, `dnf`, `pacman` or `apk`) or where to get them. It never installs anything itself.
+
+```bash
+deps   # show the report
+```
+
+It fails only if something required is missing; without an optional program, you just lose what it's for. The list is kept in the script, so add a program there when the dotfiles start using one.
 
 ## snip
 
@@ -159,7 +185,7 @@ send                              # show how to use it, and your devices
 send iphone notes.txt photo.jpg   # send these files to the device named iphone in your tailnet
 ```
 
-The device is its name in your tailnet, or its Tailscale IP. Before sending, `send` checks that each file exists, that the device is one Taildrop can send to (and lists yours if it isn't), and that it's online, since Taildrop only sends to online devices. Without Tailscale's `tailscale` command, it says to install Tailscale. On Linux, Tailscale may need `sudo tailscale set --operator=$USER` once before you can send without `sudo`.
+The device is its name in your tailnet, or its Tailscale IP. Before sending, `send` checks that each file exists, that the device is one Taildrop can send to (and lists yours if it isn't), and that it's online, since Taildrop only sends to online devices. Without Tailscale's `tailscale` command, it says to install Tailscale. In WSL it uses the Tailscale you have in Windows, so WSL doesn't need its own. On other Linux systems, Tailscale may need `sudo tailscale set --operator=$USER` once before you can send without `sudo`.
 
 ## proj
 

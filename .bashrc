@@ -11,7 +11,7 @@ export HISTFILESIZE=
 export HISTCONTROL=ignoreboth
 export PROMPT_COMMAND='history -a'
 export HISTIGNORE='history:clear:cls:ls:la:ll:cd:pwd:exit:logout:bg:fg:top:htop:uptime:df:free:micro:vi:vim:gvim:nvim'
-       HISTIGNORE="$HISTIGNORE:open:open *:proj:proj *:z:z *:wsl:wsl *"
+       HISTIGNORE="$HISTIGNORE:open:open *:proj:proj *:z:z *:wsl:wsl *:deps:deps *"
 
 # Aliases
 alias clear="printf '\e[H\e[2J\e[3J'" # As ncurses' clear does; Apple's leaves the scrollback

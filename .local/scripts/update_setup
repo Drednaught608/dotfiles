@@ -4,11 +4,13 @@
 # install.sh, it never touches the dotfiles repo or your files in it.
 #
 #   update_setup   check the SSH key (deriving it if there's none), then install
-#                  the fonts and, on Windows, link Windows Terminal's settings
-#                  and start the AutoHotkey shortcuts, if it's installed
+#                  and update the Vim plugins, install the fonts and, on Windows,
+#                  link Windows Terminal's settings and start the AutoHotkey
+#                  shortcuts, if it's installed; then report what's missing
 #
-# Each step is its own script, run here in turn: update_ssh, update_terminal,
-# then shortcuts.ahk. To redo just one, run that script instead.
+# Each step is its own script, run here in turn: update_ssh, update_vim,
+# update_terminal, shortcuts.ahk, then deps. To redo just one, run that script
+# instead.
 
 SCRIPTS=$HOME/.local/scripts
 KEY=$HOME/.ssh/id_ed25519
@@ -20,7 +22,7 @@ case $# in
   0) ;;
   *)
     case $1 in
-      -h|--help) sed -n '2,11s/^# \{0,1\}//p' "$0"; exit ;;
+      -h|--help) sed -n '2,13s/^# \{0,1\}//p' "$0"; exit ;;
       *) echo "update_setup: unknown option '$1'; see: update_setup --help" >&2; exit 2 ;;
     esac ;;
 esac
@@ -39,6 +41,12 @@ else
     status=1
   }
 fi
+
+say "Installing and updating the Vim plugins"
+"$SCRIPTS/update_vim" || {
+  warn "the Vim plugins aren't all installed and up to date; fix what's described above, then run: update_vim"
+  status=1
+}
 
 # Install the dotfiles fonts (for gVim, and Windows Terminal), and on Windows point
 # Windows Terminal at the dotfiles settings.
@@ -61,5 +69,8 @@ case $(uname -s) in
       status=1
     } ;;
 esac
+
+say "Checking for the programs these dotfiles use"
+"$SCRIPTS/deps" || { warn "something required is missing; get it as described above, then run: deps"; status=1; }
 
 exit $status

@@ -106,6 +106,35 @@ ig() {
   g -c core.excludesFile="$DGIT_DIR/ignore" "$@"
 }
 
+# Git on Windows records every new file as not executable, as Windows has no such
+# setting, so a script would fail on other systems. Git Bash runs any file that
+# starts with #!, so record a new one of those as executable.
+# is_script <file>. tracked: sets $list to each tracked file. mark_scripts <the
+# $list from before the add>: does it.
+is_script() {
+  local start=
+  IFS= read -r -n 2 start 2> /dev/null < "$1"
+  [ "$start" = '#!' ]
+}
+tracked() {
+  local line
+  list=
+  while IFS= read -r -d '' line; do list+=$line$'\n'; done < <(cd "$HOME" && g ls-files -s -z)
+}
+mark_scripts() {
+  local line f new=()
+  tracked
+  while IFS= read -r line; do
+    f=${line#*$'\t'}
+    case $line in 100644*) ;; *) continue ;; esac
+    case $1 in *$'\t'"$f"$'\n'*) continue ;; esac
+    is_script "$HOME/$f" && new+=("$f")
+  done <<< "$list"
+  [ ${#new[@]} -eq 0 ] && return
+  (cd "$HOME" && g update-index --chmod=+x -- "${new[@]}") &&
+    printf 'Marked as executable: %s\n' "${new[@]}"
+}
+
 # Aliases can't shadow built-in commands, so only look up unfamiliar ones
 # (each lookup costs an extra git process), and classify an alias by the
 # command it expands to.
@@ -360,12 +389,13 @@ case $cmd in
   # With nothing new ever eligible, --all/-A means what --update means:
   # stage edits and deletions of tracked files. Run it as exactly that.
   add)
-    flags=() paths=() nfiles=() ndirs=() end=
+    flags=() paths=() nfiles=() ndirs=() end= scripts= chmod=
     for a in "${@:2}"; do
       case $end$a in
         --) end=1; continue ;;
         --pathspec-from-file*) die "refusing 'add $a': it could stage all of $HOME" ;;
         --all|--no-ignore-removal) flags+=(-u); continue ;;
+        --chmod=*) flags+=("$a"); chmod=1; continue ;;
         --*) flags+=("$a"); continue ;;
         -*A*) a=${a//A/}; [ "$a" = - ] || flags+=("$a"); flags+=(-u); continue ;;
         -*) flags+=("$a"); continue ;;
@@ -388,6 +418,8 @@ case $cmd in
         [ -z "$proj" ] && [ -e "$d/.git" ] && proj=$d
         d=${d%/*}
       done
+      # Only a script, or a folder that could have some, needs the look for new scripts
+      { [ -d "$a" ] || is_script "$a"; } && scripts=1
       # Git won't add files from inside another repo (it would link the repo
       # instead), so stage those directly, by name. A directory that is in,
       # or holds, a repo is expanded to its files, minus any .git.
@@ -403,6 +435,8 @@ case $cmd in
         paths+=("$a")
       fi
     done
+    [[ $OSTYPE == msys* || $OSTYPE == cygwin* ]] && [ -z "$chmod" ] || scripts=
+    [ -n "$scripts" ] && tracked && before=$list
     if [ ${#nfiles[@]} -gt 0 ] || [ ${#ndirs[@]} -gt 0 ]; then
       [ ${#flags[@]} -eq 0 ] || die "options can't be combined with files inside another Git repo"
       # --remove stages a deletion when a tracked file is gone.
@@ -415,9 +449,15 @@ case $cmd in
         find "${ndirs[@]}" -name .git -prune -o \( -type f -o -type l \) -print0 |
           xargs -0 "${repo[@]}" update-index --add -- || exit
       fi
-      [ ${#paths[@]} -gt 0 ] || exit 0
+      if [ ${#paths[@]} -eq 0 ]; then
+        [ -n "$scripts" ] && mark_scripts "$before"
+        exit 0
+      fi
     fi
     ig --literal-pathspecs add -f "${flags[@]}" -- "${paths[@]}"
+    status=$?
+    [ -n "$scripts" ] && mark_scripts "$before"
+    exit $status
     ;;
   *)
     ig "$@"

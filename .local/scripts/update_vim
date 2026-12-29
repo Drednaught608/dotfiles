@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# update_vim - make your Vim plugins match the list in ~/.vimrc_plugins, at their
+# latest versions, so there's nothing to do in Vim itself.
+#
+#   update_vim   install, update and remove plugins to match the list
+#
+# It also installs or updates vim-plug, which does the work.
+
+PLUG=$HOME/.vim/autoload/plug.vim
+PLUGGED=$HOME/.vim/plugged
+URL=https://raw.githubusercontent.com/junegunn/vim-plug/master/plug.vim
+
+die() { echo "update_vim: $*" >&2; exit 1; }
+
+case $# in
+  0) ;;
+  *)
+    case $1 in
+      -h|--help) sed -n '2,7s/^# \{0,1\}//p' "$0"; exit ;;
+      *) echo "update_vim: unknown option '$1'; see: update_vim --help" >&2; exit 2 ;;
+    esac ;;
+esac
+
+versions() { # Each plugin here and its commit, after $1
+  local dir
+  for dir in "$PLUGGED"/*/; do
+    [ ! -d "$dir" ] || echo "$1 $(basename "$dir") $(git -C "$dir" rev-parse HEAD 2> /dev/null)"
+  done
+}
+
+curl -fsSL --create-dirs -o "$PLUG.new" "$URL" && mv "$PLUG.new" "$PLUG" || die "couldn't download vim-plug"
+command -v vim > /dev/null || die "Vim isn't installed. vim-plug is ready for it; once you have Vim, run: update_vim"
+
+before=$(versions old)
+# -es runs without a screen, and reads ~/.vimrc only if told to; then print vim-plug's report.
+# Clean first: a plugin whose address changed has to go before it can be installed again.
+# No input: when install.sh is piped to Bash, the rest of it is waiting there.
+report=$(vim -N -u "$HOME/.vimrc" -i NONE -n -es -c 'silent PlugClean!' -c 'silent PlugUpdate --sync' \
+  -c 'set nonumber norelativenumber' -c '%print' -c 'qa!' < /dev/null 2>&1)
+
+printf '%s\n' "$before" "$(versions new)" | awk '
+  $1 == "old" { was[$2] = $3 }
+  $1 == "new" {
+    if (!($2 in was)) print "  installed " $2
+    else if (was[$2] != $3) print "  updated   " $2
+    delete was[$2]
+  }
+  END { for (name in was) print "  removed   " name }'
+
+if ! grep -q '^- Finishing .* Done!' <<< "$report" || grep -q '^x ' <<< "$report"; then
+  sed '/^- /d; /^ *[0-9][0-9]* /d; /^Updated\. /d; /^\[.*\]$/d; /^ *$/d' <<< "$report" >&2 # Leaves what failed, and why
+  die "couldn't install or update every plugin"
+fi
+echo "The Vim plugins are up to date"

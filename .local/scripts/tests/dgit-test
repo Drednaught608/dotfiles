@@ -185,6 +185,25 @@ for c in "add --all" "add -A" "add -vA" "add --update" "add -u" "aa"; do
 done
 dg commit -qm all
 
+section "New scripts are executable" 10
+# On Windows, dgit marks new files starting with #! as executable; elsewhere the file's own setting counts.
+case $(uname -s) in MINGW*|MSYS*|CYGWIN*) x=100755 ;; *) x=100644 ;; esac
+mode() { dg ls-files -s --full-name :/ | grep -q "^$1 .*	$2\$"; }
+mkdir -p "$HOME/.s/sub" "$HOME/.s/pr"; cd "$HOME/.s"
+for f in run "a b" ./-odd sub/deep pr/in old later; do printf '#!/bin/sh\n' > "$f"; done
+echo 'f() { :; }' > lib.bash; : > empty; printf '#' > hash
+ok "script" 'dg add run >/dev/null && mode $x .s/run'
+ok "says so, once" '[ "$(dg add later | grep -c "^Marked as executable: .s/later$")" = $((x == 100755)) ] && [ -z "$(dg add later)" ]'
+ok "names with a space, or starting with -" 'dg add "a b" -- -odd >/dev/null && mode $x ".s/a b" && mode $x ".s/-odd"'
+ok "file to source, empty or one-character file: not executable" 'dg add lib.bash empty hash >/dev/null && mode 100644 .s/lib.bash && mode 100644 .s/empty && mode 100644 .s/hash'
+ok "script in a folder" 'dg add sub >/dev/null && mode $x .s/sub/deep'
+git init -q pr; ok "script in a project repo" 'dg add pr/in >/dev/null && mode $x .s/pr/in'
+ok "--chmod=-x is kept" 'dg add --chmod=-x old >/dev/null && mode 100644 .s/old'
+echo : >> old; ok "a script already tracked is left as it is" 'dg add old >/dev/null && mode 100644 .s/old'
+printf '#!/bin/sh\n' > dry; ok "--dry-run adds and marks nothing" '! dg add -n dry | grep -q Marked && ! dg ls-files | grep -q dry'
+cd "$T/out"; printf '#!/bin/sh\n' > "$HOME/.s/far"; ok "from outside home; a missing file still fails" 'dg add "$HOME/.s/far" >/dev/null && mode $x .s/far && ! dg add "$HOME/.s/none" >/dev/null'
+cd "$HOME"; dg commit -qm scripts
+
 section "Files inside project repos" 14
 cd "$HOME/proj"; git init -q; mkdir sub; echo p > p.txt; echo s > sub/s.txt; git add .; git commit -qm p
 ok "hook env vars ignored" '[ "$(GIT_DIR=$PWD/.git GIT_INDEX_FILE=$PWD/.git/index dg ls-files --full-name :/ | grep -c p.txt)" = 0 ]'
