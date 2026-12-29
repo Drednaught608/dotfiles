@@ -40,6 +40,8 @@ GH_USER=Drednaught608
 #   2026-10-08  write the OpenSSH key file directly instead of converting
 #               openssl's PKCS#8 file with ssh-keygen -p, which Windows'
 #               built-in and older Git for Windows ssh-keygens can't read.
+#   2026-12-28  where openssl is LibreSSL, as on macOS, work out the public
+#               half with Python, since that openssl can't do Ed25519.
 #
 # The scheme, so any tool can reproduce it: the key is the Ed25519 key whose
 # 32-byte private seed is
@@ -59,6 +61,26 @@ DERIVE_CHECK='ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAyQLo3cCIralgjGrA0bROvgMPkVK
 # hex2bin <hex>: write those bytes, with nothing but printf.
 hex2bin() { local h=$1 e= i; for ((i = 0; i < ${#h}; i += 2)); do e+="\\x${h:i:2}"; done; printf "$e"; }
 
+# The public half of the Ed25519 seed on stdin, both in hex, as in RFC 8032.
+ED25519_PUB='
+import sys, hashlib
+p = 2**255 - 19
+d = -121665 * pow(121666, p - 2, p) % p
+def add(a, b):
+    t = d * a[0] * b[0] * a[1] * b[1]
+    return ((a[0] * b[1] + b[0] * a[1]) * pow(1 + t, p - 2, p) % p,
+            (a[1] * b[1] + a[0] * b[0]) * pow(1 - t, p - 2, p) % p)
+n = int.from_bytes(hashlib.sha512(bytes.fromhex(sys.stdin.read())).digest()[:32], "little")
+n = n & (2**254 - 8) | 2**254
+point = (15112221349535400772501151409588531511454012693041857206046113283949847762202,
+         4 * pow(5, p - 2, p) % p)
+out = (0, 1)
+while n:
+    if n & 1: out = add(out, point)
+    point, n = add(point, point), n >> 1
+print((out[1] | (out[0] & 1) << 255).to_bytes(32, "little").hex())
+'
+
 # derive <file>: read the password on stdin and write the derived private
 # key to <file> in OpenSSH format. The password only travels through pipes,
 # never a command line, so process lists and logs never see it (openssl's
@@ -70,7 +92,11 @@ derive() {
   seed=${seed#*key=} seed=${seed:0:64}
   [[ $seed =~ ^[0-9A-F]{64}$ ]] || return
   # The public half, from openssl: the last 32 bytes of its DER encoding.
-  pub=$(hex2bin "302e020100300506032b657004220420$seed" | openssl pkey -inform DER -pubout -outform DER | od -An -tx1 -v) || return
+  # LibreSSL, macOS's openssl, can't do that, so there it comes from Python.
+  case $(openssl version) in
+    LibreSSL*) pub=$(printf %s "$seed" | python3 -c "$ED25519_PUB") || return ;;
+    *) pub=$(hex2bin "302e020100300506032b657004220420$seed" | openssl pkey -inform DER -pubout -outform DER | od -An -tx1 -v) || return ;;
+  esac
   pub=${pub//[$' \n\r']/} pub=${pub: -64}
   [[ $pub =~ ^[0-9a-f]{64}$ ]] || return
   # Written straight in OpenSSH's own format (unencrypted; see OpenSSH's
@@ -545,8 +571,8 @@ if [ -n "$derive" ]; then
     [ "$(pubkey "$new")" = "$DERIVE_CHECK" ] ||
     die "the known-answer check failed, so your key would come out wrong; refusing.
   Either the FROZEN v1 block in this script was changed (undo that), or this
-  system's openssl or ssh-keygen behaves differently (on macOS, install
-  OpenSSL 3, or copy in your existing key)."
+  system's openssl or ssh-keygen behaves differently (macOS needs
+  Apple's python3 for this: xcode-select --install)."
 
   # Read from the terminal, not stdin: under 'curl ... | bash', stdin is the
   # script itself. 2>/dev/null comes first so that, with no terminal, opening

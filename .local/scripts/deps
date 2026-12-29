@@ -97,7 +97,10 @@ has rg; row $? "ripgrep" "a faster :grep in Vim" "https://github.com/BurntSushi/
 if [ -n "$WSL_DISTRO_NAME" ]; then has tailscale.exe; row $? "Tailscale in Windows" "send" "https://tailscale.com/download"
 else has tailscale; row $? "Tailscale" "send" "https://tailscale.com/download"; fi
 has git-lfs; row $? "Git LFS" "repos that use it" "https://git-lfs.com" scoop=git-lfs $(all git-lfs)
-has openssl; row $? "OpenSSL" "update_ssh --derive" "https://openssl-library.org" $(all openssl)
+if [ "$os" = mac ]; then # Its openssl needs Python's help; without Apple's tools, its python3 only offers to install them
+  has python3 && { [ "$(type -P python3)" != /usr/bin/python3 ] || xcode-select -p > /dev/null 2>&1; }
+  row $? "Python 3" "update_ssh --derive" "run: xcode-select --install"
+else has openssl; row $? "OpenSSL" "update_ssh --derive" "https://openssl-library.org" $(all openssl); fi
 if [ "$os" = windows ]; then
   [ -f ~/scoop/apps/vim/current/gvim.exe ]; row $? "Scoop's Vim and gVim" "gVim, and Vim sharing its swap files" "" scoop=vim
   has wt; row $? "Windows Terminal" "its settings" "" scoop=extras/windows-terminal
