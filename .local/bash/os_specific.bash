@@ -3,8 +3,8 @@ if [[ $OSTYPE == msys* || $OSTYPE == cygwin* ]]; then
 
     # Windows Aliases
     alias ls='ls --color=auto --show-control-chars'
-    # Windows has its own python and py; its python3 can be a stub that opens the Store
-    unalias python py
+    # Windows has its own python, py and pip; its python3 can be a stub that opens the Store
+    unalias python py pip
     # Windows' own ssh rather than Git's: under Windows Terminal, Git's passes a Windows
     # SSH server's keys through as raw codes (;29;0;1;8;1_...) at the start of a session.
     # Git's own commands still use Git's ssh; this is only the ssh you type.
@@ -89,8 +89,13 @@ elif [[ $OSTYPE == darwin* ]]; then
     export CLICOLOR=1
     alias ls='ls --color=auto'
     alias diff='diff -u --color=auto'
+    alias vi='vim' # MacVim has no vi; vi- follows this too
     # Apple's Bash: don't print "The default interactive shell is now zsh" at each start
     export BASH_SILENCE_DEPRECATION_WARNING=1
+    # MacVim's gvim, and its vim over Apple's older one; over SSH, its gvim opens in the terminal
+    if [ -d /Applications/MacVim.app/Contents/bin ]; then
+        PATH=/Applications/MacVim.app/Contents/bin:$PATH
+    fi
     # Git's Tab completion, from Apple's Command Line Tools
     if [ -f /Library/Developer/CommandLineTools/usr/share/git-core/git-completion.bash ]; then
         source /Library/Developer/CommandLineTools/usr/share/git-core/git-completion.bash

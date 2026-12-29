@@ -16,7 +16,7 @@ if [ -t 1 ] && [ -z "${NO_COLOR-}" ]; then B=$'\e[1m' G=$'\e[32m' Y=$'\e[33m' R=
 pm= install=
 case $(uname -s) in
   MINGW*|MSYS*|CYGWIN*) os=windows pm=scoop install='scoop install' ;;
-  Darwin) os=mac ;; # No package manager: addresses instead
+  Darwin) os=mac pm=pixi install='pixi global install' ;;
   *)
     os=linux
     if command -v apt-get > /dev/null; then pm=apt install='sudo apt install'
@@ -92,14 +92,15 @@ echo
 group Optional
 if [ "$os" = windows ]; then [ -f ~/scoop/apps/universal-ctags/current/ctags.exe ] # The one .vimrc_plugins uses
 else [[ $(ctags --version 2> /dev/null) == *Ctags* ]]; fi # Apple's own has no name to show
-row $? "Universal Ctags" "Ctrl+] in Vim" "https://ctags.io" scoop=extras/universal-ctags apt=universal-ctags dnf=ctags pacman=ctags apk=ctags
-has rg; row $? "ripgrep" "a faster :grep in Vim" "https://github.com/BurntSushi/ripgrep/releases" scoop=ripgrep $(all ripgrep)
+row $? "Universal Ctags" "Ctrl+] in Vim" "https://ctags.io" scoop=extras/universal-ctags pixi=universal-ctags apt=universal-ctags dnf=ctags pacman=ctags apk=ctags
+has rg; row $? "ripgrep" "a faster :grep in Vim" "https://github.com/BurntSushi/ripgrep/releases" scoop=ripgrep pixi=ripgrep $(all ripgrep)
 if [ -n "$WSL_DISTRO_NAME" ]; then has tailscale.exe; row $? "Tailscale in Windows" "send" "https://tailscale.com/download"
 else has tailscale; row $? "Tailscale" "send" "https://tailscale.com/download"; fi
-has git-lfs; row $? "Git LFS" "repos that use it" "https://git-lfs.com" scoop=git-lfs $(all git-lfs)
+has git-lfs; row $? "Git LFS" "repos that use it" "https://git-lfs.com" scoop=git-lfs pixi=git-lfs $(all git-lfs)
 if [ "$os" = mac ]; then # Its openssl needs Python's help; without Apple's tools, its python3 only offers to install them
   has python3 && { [ "$(type -P python3)" != /usr/bin/python3 ] || xcode-select -p > /dev/null 2>&1; }
   row $? "Python 3" "update_ssh --derive" "run: xcode-select --install"
+  [ -d /Applications/MacVim.app ]; row $? "MacVim" "gvim, and a newer vim" "https://github.com/macvim-dev/macvim/releases/latest (drag it to Applications)"
 else has openssl; row $? "OpenSSL" "update_ssh --derive" "https://openssl-library.org" $(all openssl); fi
 if [ "$os" = windows ]; then
   [ -f ~/scoop/apps/vim/current/gvim.exe ]; row $? "Scoop's Vim and gVim" "gVim, and Vim sharing its swap files" "" scoop=vim
@@ -118,6 +119,7 @@ fi
 if [ ${#packages[@]} -gt 0 ] || [ ${#others[@]} -gt 0 ]; then
   printf '\n%sTo get what'\''s missing%s\n' "$B" "$N"
   [ "$pm" != scoop ] || [ ${#packages[@]} -eq 0 ] || has scoop || echo "  Scoop first: https://scoop.sh"
+  [ "$pm" != pixi ] || [ ${#packages[@]} -eq 0 ] || has pixi || echo "  curl -fsSL https://pixi.sh/install.sh | bash"
   case " ${packages[*]}" in
     *' extras/'*) [ -d ~/scoop/buckets/extras ] || echo "  scoop bucket add extras" ;;
   esac

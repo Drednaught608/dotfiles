@@ -1,5 +1,5 @@
 # Commands run over SSH can read this too: give them PATH, then stop
-export PATH="$HOME/.local/bin:$HOME/.local/scripts:$PATH"
+export PATH="$HOME/.local/bin:$HOME/.local/scripts:$HOME/.pixi/bin:$PATH"
 [[ $- == *i* ]] || return 0
 
 # Exports / Settings
@@ -12,19 +12,20 @@ export HISTCONTROL=ignoreboth
 export PROMPT_COMMAND='history -a'
 export HISTIGNORE='history:clear:cls:ls:la:ll:cd:pwd:exit:logout:bg:fg:top:htop:uptime:df:free:micro:vi:vim:gvim:nvim'
        HISTIGNORE="$HISTIGNORE:open:open *:proj:proj *:z:z *:wsl:wsl *:deps:deps *"
+export PIXI_NO_PATH_UPDATE=1 # Its installer would add its folder to PATH here again
 
 # Aliases
 alias clear="printf '\e[H\e[2J\e[3J'" # As ncurses' clear does; Apple's leaves the scrollback
 alias cls='clear'
 alias python='python3'
 alias py='python3'
+alias pip='pip3'
 alias rm='rm -d'
 alias rn='mv'
 alias la='ls -A'
 alias ll='ls -hAl'
 alias grep='grep --color'
 alias wc='wc -l'
-alias tldr='tldr -s'
 alias diff='diff -u'
 alias Git='git'
 alias vi-='vi -c "setlocal buftype=nofile bufhidden=hide noswapfile" -'

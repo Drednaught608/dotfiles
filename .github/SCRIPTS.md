@@ -146,7 +146,7 @@ It also installs the fonts in `~/.config/fonts` (`*.ttf`, `*.otf`) for your user
 
 ## deps
 
-[`deps`](../.local/scripts/deps) reports which programs these dotfiles use, what each is for, and which are missing (and whether your SSH key is set up), with the command to install those on this system (Scoop, `apt`, `dnf`, `pacman` or `apk`) or where to get them. It never installs anything itself.
+[`deps`](../.local/scripts/deps) reports which programs these dotfiles use, what each is for, and which are missing (and whether your SSH key is set up), with the command to install those on this system (Scoop, `apt`, `dnf`, `pacman`, `apk` or, on macOS, [pixi](https://pixi.sh)) or where to get them. It never installs anything itself.
 
 ```bash
 deps   # show the report
