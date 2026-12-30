@@ -21,3 +21,7 @@ if !FileExist(startup)
     Run("explorer.exe")
 }
 
+^+l:: {
+    KeyWait("l") ; Holding the key would wake it again
+    PostMessage(0x112, 0xF140, 0, , "Program Manager") ; Start the screensaver set in Windows
+}
