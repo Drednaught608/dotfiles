@@ -117,7 +117,7 @@ cd "$T/out"; echo o > "$T/out/x"
 ok "outside home: relative add refused" '! dg add x >/dev/null && ! dg add .bashrc >/dev/null && ! dg add . >/dev/null'
 ok "outside home: relative path refused for other commands" '! dg diff .bashrc >/dev/null && ! dg restore x >/dev/null'
 ok "outside home: absolute path outside home rejected" '! dg add "$T/out/x" >/dev/null'
-ok "outside home: nothing was staged" '[ "$(dg ls-files | wc -l)" = 1 ]'
+ok "outside home: nothing was staged" '[ "$(dg ls-files | wc -l)" -eq 1 ]'
 ok "outside home: absolute path into home works" 'dg add "$HOME/.bashrc" >/dev/null && dg ls-files | grep -qx .bashrc'
 ok "outside home: repo-wide commands work" 'dg status -s | grep -q .bashrc && dg commit -qm "x" --dry-run >/dev/null'
 
@@ -235,7 +235,7 @@ dg reset -q
 ok "nested repo: commit -a picks up edits" 'dg commit -qam e && [ -z "$(dg status -s)" ]'
 dg push -q
 cd "$HOME/proj"
-ok "project repo sees only its own change" '[ "$(git status -s -uno)" = " M p.txt" ] && [ "$(git ls-files | wc -l)" = 2 ]'
+ok "project repo sees only its own change" '[ "$(git status -s -uno)" = " M p.txt" ] && [ "$(git ls-files | wc -l)" -eq 2 ]'
 
 section "rm protection for project repos" 11
 # rm must not delete files that belong to a project's repo; untracking is fine.
@@ -263,9 +263,9 @@ ok "clone onto existing files succeeds" '[ $? -eq 0 ]'
 ok "clone kept differing local file" '[ "$(cat "$T/b/.bashrc")" = mine ]'
 ok "clone lists only files that differ" 'echo "$out" | grep -q "~/.bashrc" && ! echo "$out" | grep -q init.lua'
 ok "clone wrote files that were missing" '[ -f "$T/b/.config/nvim/lazy.json" ]'
-ok "differing file shows as modified" 'HOME=$T/b dg status -s | grep -q "M .bashrc" && [ "$(HOME=$T/b dg status -s | wc -l)" = 1 ]'
+ok "differing file shows as modified" 'HOME=$T/b dg status -s | grep -q "M .bashrc" && [ "$(HOME=$T/b dg status -s | wc -l)" -eq 1 ]'
 mkdir "$T/m"; dg show HEAD:.bashrc > "$T/m/.bashrc"
-ok "clone onto identical files is silent and clean" '[ "$(HOME=$T/m dg clone "$T/r.git" | wc -l)" = 1 ] && [ -z "$(HOME=$T/m dg status -s)" ]'
+ok "clone onto identical files is silent and clean" '[ "$(HOME=$T/m dg clone "$T/r.git" | wc -l)" -eq 1 ] && [ -z "$(HOME=$T/m dg status -s)" ]'
 (cd "$T/b" && HOME=$T/b dg checkout -- .bashrc >/dev/null)
 ok "checkout -- file takes repo version" '[ "$(head -1 "$T/b/.bashrc")" = b ]'
 ok "clone tracks upstream" 'HOME=$T/b dg status -sb | grep -q "origin/main"'

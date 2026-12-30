@@ -31,7 +31,7 @@ alias Git='git'
 alias vi-='vi -c "setlocal buftype=nofile bufhidden=hide noswapfile" -'
 alias vim-='vim -c "setlocal buftype=nofile bufhidden=hide noswapfile" -'
 alias gvim-='gvim -c "setlocal buftype=nofile bufhidden=hide noswapfile" -'
-alias vimplugins='ls -A1 ~/.vim/plugged 2>/dev/null | echo "$(wc -l) Vim Plugins"; ls -A1 ~/.vim/plugged 2>/dev/null'
+alias vimplugins='ls -A1 ~/.vim/plugged 2>/dev/null | echo $(wc -l) Vim Plugins; ls -A1 ~/.vim/plugged 2>/dev/null'
 alias z='proj'
 
 # Normal Prompt

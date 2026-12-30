@@ -92,6 +92,8 @@ elif [[ $OSTYPE == darwin* ]]; then
     alias vi='vim' # MacVim has no vi; vi- follows this too
     # Apple's Bash: don't print "The default interactive shell is now zsh" at each start
     export BASH_SILENCE_DEPRECATION_WARNING=1
+    # Nor "Saving session..." at each exit, or the folder it makes
+    trap - EXIT; rmdir ~/.bash_sessions 2>/dev/null
     # MacVim's gvim, and its vim over Apple's older one; over SSH, its gvim opens in the terminal
     if [ -d /Applications/MacVim.app/Contents/bin ]; then
         PATH=/Applications/MacVim.app/Contents/bin:$PATH

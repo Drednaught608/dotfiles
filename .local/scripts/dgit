@@ -56,11 +56,11 @@ inhome() {
   for c in "${parts[@]}"; do
     case $c in
       ''|.) ;;
-      ..) [ ${#out[@]} -gt 0 ] && out=("${out[@]:0:${#out[@]}-1}") ;;
+      ..) [ ${#out[@]} -gt 0 ] && unset "out[${#out[@]}-1]" ;;
       *) out+=("$c") ;;
     esac
   done
-  d=${out[*]}
+  d="${out[*]}"  # Quoted, or Bash 3.2 (macOS) joins it with spaces
   case $p in /*) d=/$d ;; esac
   while :; do
     [ "$d" -ef "$HOME" ] && return 0
