@@ -113,6 +113,7 @@ elif [ "$os" = linux ]; then
     [[ $about == *+clipboard* ]]; row $? "Vim with a clipboard" "<Leader>y and <Leader>p" "install a Vim built with it" apt=vim-gtk3 dnf=vim-X11 pacman=gvim apk=gvim
     has fc-cache; row $? "fontconfig" "using the fonts right away" "install fontconfig" $(all fontconfig)
     [ -n "$WSL_DISTRO_NAME" ] || { has xdg-open; row $? "xdg-open" "open, and gx in Vim" "install xdg-utils" $(all xdg-utils); }
+    [ -n "$WSL_DISTRO_NAME" ] || { has pw-play || has paplay || has aplay; row $? "pw-play, paplay or aplay" "hum" "install alsa-utils" $(all alsa-utils); }
   fi
 fi
 

@@ -13,6 +13,7 @@ The scripts that come with the dotfiles live in [`~/.local/scripts`](../.local/s
 - [deps](#deps): the programs these dotfiles use, and what's missing
 - [snip](#snip): file snippets for new projects
 - [send](#send): send files to your devices with Taildrop
+- [hum](#hum): keep your speakers or headphones awake
 - [proj](#proj): go to one of your projects
 - [open](#open): open files, folders and links in their apps
 - [Git keys and functions](#git-keys-and-functions)
@@ -188,6 +189,22 @@ send iphone notes.txt photo.jpg   # send these files to the device named iphone 
 ```
 
 The device is its name in your tailnet, or its Tailscale IP. Before sending, `send` checks that each file exists, that the device is one Taildrop can send to (and lists yours if it isn't), and that it's online, since Taildrop only sends to online devices. Without Tailscale's `tailscale` command, it says to install Tailscale. In WSL it uses the Tailscale you have in Windows, so WSL doesn't need its own. On other Linux systems, Tailscale may need `sudo tailscale set --operator=$USER` once before you can send without `sudo`.
+
+## hum
+
+[`hum`](../.local/scripts/hum) keeps speakers or headphones that turn themselves off when nothing plays awake, by always playing a tone too low and quiet to hear (20 Hz, at 1% of full volume).
+
+```bash
+hum       # say whether it's on
+hum on    # turn it on
+hum off   # turn it off
+```
+
+It stays on, or off, through reboots: turned on, it starts when you log in, from the Startup folder on Windows, a LaunchAgent on macOS and a systemd user service on Linux (with `pw-play`, `paplay` or `aplay`). In WSL, run it in Windows instead.
+
+A single sound looped forever goes quiet for good once its device disconnects or the computer sleeps. So it starts a new player every 5 seconds, on whatever device is in use then, just before the last one ends, and stops any that got stuck. That's often enough for headphones that stop listening after 10 seconds of silence and miss the start of the next sound. On Windows it plays through Git Bash's own sound device, `/dev/dsp`, as starting PowerShell that often takes several times the CPU.
+
+While it's on, Windows and macOS don't go to sleep by themselves, as with any sound playing, so turn it off on a laptop running on battery. Linux usually still does. If your headphones still turn off, raise `HERTZ` or `LOUDNESS` at the top of the script, then turn it off and on.
 
 ## proj
 

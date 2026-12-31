@@ -1,0 +1,158 @@
+#!/usr/bin/env bash
+# hum - keep your speakers or headphones from going to sleep, by always playing a
+# tone too low and quiet to hear. It stays on, or off, through reboots.
+#
+#   hum          say whether it's on
+#   hum on       turn it on
+#   hum off      turn it off
+#   hum --help   show this (-h)
+#
+# It works on Windows, macOS and Linux. Turned on, it starts when you log in. While
+# it plays, Windows and macOS don't go to sleep by themselves; Linux usually still does.
+
+HERTZ=20 LOUDNESS=1   # LOUDNESS is a percent. After changing these, turn it off and on
+CLIP=8 EVERY=5        # Seconds. HERTZ x CLIP must be whole, so the clip ends in silence.
+                      # Some headphones stop listening after 10 seconds of silence
+
+DATA=$HOME/.local/share/dotfiles
+WAV=$DATA/hum.wav
+PIDFILE=$DATA/hum.pid  # Windows only: the others' service managers keep track
+SELF=$HOME/.local/scripts/hum
+
+case $1 in -h|--help) sed -n '2,11s/^# \{0,1\}//p' "$0"; exit ;; esac
+
+die() { echo "hum: $*" >&2; exit 1; }
+
+# STARTUP is what starts it at login. It's on if that's there.
+case $(uname -s) in
+  MINGW*|MSYS*|CYGWIN*)
+    os=windows STARTUP=$(cygpath -u "$APPDATA")/Microsoft/Windows/Start\ Menu/Programs/Startup/hum.lnk
+    player=(cp "$WAV" /dev/dsp) ;; # Git Bash's own sound device: far lighter than PowerShell
+  Darwin)
+    os=mac NAME=local.hum
+    STARTUP=$HOME/Library/LaunchAgents/$NAME.plist
+    player=(afplay "$WAV") ;;
+  *)
+    [ -z "$WSL_DISTRO_NAME" ] || die "WSL plays through Windows, so run it in Windows instead"
+    os=linux STARTUP=$HOME/.config/systemd/user/hum.service
+    for p in pw-play paplay aplay; do ! type -P "$p" > /dev/null || break; done
+    player=("$p" "$WAV") ;;
+esac
+
+# One wave of the tone as 16-bit samples, repeated after a WAV header
+make_wav() {
+  local rate=8000 wave i
+  local size=$((rate * 2 * CLIP))
+  wave=$(awk -v n=$((rate / HERTZ)) -v peak="$LOUDNESS" 'BEGIN {
+    for (i = 0; i < n; i++) {
+      v = int(32767 * peak / 100 * sin(i * 8 * atan2(1, 1) / n)); if (v < 0) v += 65536
+      printf "\\%03o\\%03o", v % 256, int(v / 256)
+    }
+  }')
+  le32() { printf "$(printf '\\%03o' $(($1 & 255)) $(($1 >> 8 & 255)) $(($1 >> 16 & 255)) $(($1 >> 24 & 255)))"; }
+  {
+    printf RIFF; le32 $((size + 36)); printf 'WAVEfmt '; le32 16
+    printf '\1\0\1\0'; le32 $rate; le32 $((rate * 2)); printf '\2\0\20\0data'; le32 $size
+    for ((i = 0; i < HERTZ * CLIP; i++)); do printf "$wave"; done
+  } > "$WAV"
+}
+
+# One sound looped forever goes quiet for good once its device goes away, or the
+# computer sleeps. So every few seconds start a new player, on whatever device is in
+# use then, just before the last one ends. One still there after two turns is stuck.
+loop() {
+  local old= new p
+  trap 'kill $(jobs -p) 2> /dev/null' EXIT
+  trap exit HUP INT TERM
+  if [ $os = windows ]; then # Only one at a time; the others' service managers see to that
+    ! running || exit 0
+    echo $$ > "$PIDFILE"
+  fi
+  while :; do
+    "${player[@]}" & new=$!
+    sleep $EVERY & wait $!
+    for p in $(jobs -rp); do [ "$p" != "$old" ] || kill -9 "$p"; done
+    old=$new
+  done
+}
+
+running() {
+  case $os in
+    windows) # Not this process, which may have been given the old one's number
+      [ -f "$PIDFILE" ] && [ "$(< "$PIDFILE")" != $$ ] && grep -qszx -- --loop "/proc/$(< "$PIDFILE")/cmdline" ;;
+    mac) launchctl print "gui/$UID/$NAME" 2> /dev/null | grep -q 'state = running' ;;
+    linux) systemctl --user is-active --quiet hum ;;
+  esac
+}
+
+turn_on() {
+  local pid
+  mkdir -p "$DATA" "${STARTUP%/*}" && make_wav || die "couldn't make $WAV"
+  "${player[@]}" & pid=$!
+  sleep 2
+  kill $pid 2> /dev/null || die "couldn't play a sound with ${player[0]}, so it's off"
+  wait $pid 2> /dev/null
+
+  case $os in
+    windows) # conhost --headless: without a window
+      LNK=$(cygpath -w "$STARTUP") BASH_EXE=$(cygpath -w /bin/bash.exe) SCRIPT=$(cygpath -m "$SELF") \
+        powershell.exe -NoProfile -NonInteractive -Command '
+          $l = (New-Object -ComObject WScript.Shell).CreateShortcut($env:LNK)
+          $l.TargetPath = "$env:SystemRoot\System32\conhost.exe"
+          $l.Arguments = "--headless `"$env:BASH_EXE`" -l `"$env:SCRIPT`" --loop"
+          $l.Save()' && [ -f "$STARTUP" ] || die "couldn't add it to the Startup folder"
+      explorer.exe "$(cygpath -w "$STARTUP")" ;; # Its exit status is always 1
+    mac)
+      cat > "$STARTUP" << EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>$NAME</string>
+  <key>ProgramArguments</key><array><string>/bin/bash</string><string>$SELF</string><string>--loop</string></array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+</dict>
+</plist>
+EOF
+      launchctl bootstrap "gui/$UID" "$STARTUP" ;;
+    linux)
+      cat > "$STARTUP" << EOF
+[Unit]
+Description=Keep the speakers awake
+
+[Service]
+ExecStart=/usr/bin/env bash "$SELF" --loop
+Restart=always
+
+[Install]
+WantedBy=default.target
+EOF
+      systemctl --user daemon-reload && systemctl --user enable --now --quiet hum ;;
+  esac
+  for _ in 1 2 3 4 5 6 7 8 9 10; do ! running || return 0; sleep 1; done
+  turn_off
+  die "couldn't start it, so it's off"
+}
+
+turn_off() {
+  case $os in
+    windows) ! running || kill "$(< "$PIDFILE")"; rm -f "$PIDFILE" ;;
+    mac) ! launchctl print "gui/$UID/$NAME" > /dev/null 2>&1 || launchctl bootout "gui/$UID/$NAME" ;;
+    linux) [ ! -e "$STARTUP" ] || systemctl --user disable --now --quiet hum ;;
+  esac
+  rm -f "$STARTUP"
+  [ $os != linux ] || systemctl --user daemon-reload
+}
+
+[ $# -le 1 ] || { echo "hum: takes one word at most; see: hum --help" >&2; exit 2; }
+case $1 in
+  '')
+    if [ ! -e "$STARTUP" ]; then echo off
+    elif running; then echo on
+    else die "it's on, but has stopped; restart it with: hum on"; fi ;;
+  on|enable) { [ -e "$STARTUP" ] && running; } || { turn_off; turn_on; } && echo on ;;
+  off|disable) turn_off && echo off ;;
+  --loop) loop ;;
+  *) echo "hum: unknown command '$1'; see: hum --help" >&2; exit 2 ;;
+esac
