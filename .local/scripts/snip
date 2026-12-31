@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # snip - copy saved snippets into the current directory. Each folder in
-# ~/.config/snip is a snippet. A <path> has a / and names one file or folder in
-# there instead: makefile/Makefile, or ./file for one at the top.
+# ~/.config/snip is a snippet, whose name works in any case: TEST is test. A
+# <path> has a / and names one file or folder in there instead:
+# makefile/Makefile, or ./file for one at the top.
 #
 #   snip                          list your snippets (-l)
 #   snip -l <path>                list what's in a folder (snip . lists the top)
@@ -24,6 +25,26 @@ DGIT=$HOME/.local/scripts/dgit
 die() { echo "snip: $*" >&2; exit 1; }
 usage() { echo "snip: $*; see: snip --help" >&2; exit 2; }
 
+# real <name>[/<path>]: set REPLY to it with the snippet's name in the case it was
+# made with. One that isn't there yet stays as typed.
+real() {
+  local d path=$1 first
+  while [[ $path == ./?* ]]; do path=${path#./}; done  # ./test is that snippet too
+  first=${path%%/*} REPLY=$1
+  if [ "$path" != "$1" ] && [ -e "$DIR/$first" ] && [ ! -d "$DIR/$first" ]; then
+    return  # ./file, a file at the top
+  fi
+  shopt -s nocasematch
+  for d in "$DIR"/*/; do
+    d=${d%/} d=${d##*/}
+    if [[ $d == "$first" ]]; then
+      REPLY=${1%"$path"}$d${path#"$first"}
+      [ "$d" != "$first" ] || break  # Exactly it, if there's another in a different case
+    fi
+  done
+  shopt -u nocasematch
+}
+
 # list [<name>[/<path>]]: with no path, your snippets; with one, what's in that
 # folder of a snippet, folders marked with a trailing / (as ls -p shows them).
 list() {
@@ -42,6 +63,7 @@ list() {
   case /$p/ in
     //* | */../*) die "'$p' isn't a path in your snippets: use one like makefile/src" ;;
   esac
+  real "$p" && p=$REPLY
   [ -e "$DIR/$p" ] || die "no '$p' in your snippets (see: snip --list)"
   if [ ! -d "$DIR/$p" ]; then
     echo "$p"  # A file: like ls, just its name
@@ -140,7 +162,7 @@ esac
 case ${1-} in
   '' | -l | --list) (( $# <= 2 )) || usage "$1 takes at most one path"; list "${2-}"; exit ;;
   -t | --track) (( $# == 1 )) || usage "$1 takes no other arguments"; track; exit ;;
-  -h | --help) sed -n '2,18s/^# \{0,1\}//p' "$0"; exit ;;
+  -h | --help) sed -n '2,19s/^# \{0,1\}//p' "$0"; exit ;;
   -*) usage "unknown option '$1'" ;;
 esac
 name=$1
@@ -149,6 +171,7 @@ while [[ $name == ?*/ ]]; do name=${name%/}; done  # makefile/ is makefile
 case /$name/ in
   //* | */../* | ?*/./) die "'$name' isn't a path in your snippets: use one like makefile/Makefile, or ./file" ;;
 esac
+real "$name" && name=$REPLY
 # What it names: the top of ~/.config/snip, a path in it, or a snippet
 case $name in
   .) kind=top where=$SHOW target=$DIR ;;
@@ -193,7 +216,7 @@ case ${1-} in
     if [ -e "$target" ] && [ ! -d "$target" ]; then
       die "'$name' is a file, so nothing can be added to it"
     fi
-    files=() bases=" "
+    files=() names=() bases=" "
     for f; do
       while [[ $f == ?*/ ]]; do f=${f%/}; done  # A folder given as dir/ is added as dir
       [ -e "$f" ] || die "no such file: $f"
@@ -201,12 +224,16 @@ case ${1-} in
       case $base in
         '' | . | ..) die "can't add '$f': name the file or folder itself" ;;
       esac
+      # A folder at the top is a snippet, so it can't differ from one only by case
+      if [ "$kind" = top ] && [ -d "$f" ]; then real "$base" && base=$REPLY; fi
+      [ "$kind" != top ] || shopt -s nocasematch
       [[ $bases != *" $base "* ]] || die "two of these are named $base; nothing was added"
+      shopt -u nocasematch
       bases+="$base "
       if [ -z "$force" ] && [ -e "$target/$base" ]; then
         die "$where already has $base (replace it with -f); nothing was added"
       fi
-      files+=("$f")
+      files+=("$f") names+=("$base")
     done
     new=
     if [ ! -d "$target" ] && [ "$kind" != top ]; then
@@ -214,8 +241,8 @@ case ${1-} in
     fi
     mkdir -p -- "$target" || die "could not make $SHOW/$name"
     added=() replaced=()
-    for f in "${files[@]}"; do
-      base=${f##*/}
+    for i in "${!files[@]}"; do
+      f=${files[i]} base=${names[i]}
       if [ -e "$target/$base" ] || [ -L "$target/$base" ]; then
         rm -rf -- "${target:?}/$base" || die "could not replace $base in $where"
         replaced+=("$base")

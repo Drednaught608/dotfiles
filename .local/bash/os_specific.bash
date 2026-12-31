@@ -27,19 +27,6 @@ if [[ $OSTYPE == msys* || $OSTYPE == cygwin* ]]; then
         MSYS_NO_PATHCONV=1 command wsl "${start[@]}" "${args[@]}"
     }
 
-    # snip: Tab on its first argument offers your snippets (the folders in ~/.config/snip);
-    # anywhere else, or when no snippet matches, Bash completes files here as usual
-    _snip() {
-        local d
-        COMPREPLY=()
-        (( COMP_CWORD == 1 )) || return
-        for d in ~/.config/snip/*/; do
-            [ -d "$d" ] && d=${d%/} && COMPREPLY+=("${d##*/}")
-        done
-        COMPREPLY=($(compgen -W "${COMPREPLY[*]}" -- "${COMP_WORDS[1]}"))
-    }
-    complete -o default -F _snip snip
-
     # Logged in over SSH, Windows' SSH server garbles some pasted text (like text with
     # escape codes in it) inside bracketed paste's start and end markers, and Bash then
     # waits for an end that never comes, frozen. So take a paste as plain typing here.
@@ -97,10 +84,6 @@ elif [[ $OSTYPE == darwin* ]]; then
     # MacVim's gvim, and its vim over Apple's older one; over SSH, its gvim opens in the terminal
     if [ -d /Applications/MacVim.app/Contents/bin ]; then
         PATH=/Applications/MacVim.app/Contents/bin:$PATH
-    fi
-    # Git's Tab completion, from Apple's Command Line Tools
-    if [ -f /Library/Developer/CommandLineTools/usr/share/git-core/git-completion.bash ]; then
-        source /Library/Developer/CommandLineTools/usr/share/git-core/git-completion.bash
     fi
     # macOS's terminal driver takes Ctrl+O (discard output) before any program sees it
     [ ! -t 0 ] || stty discard undef

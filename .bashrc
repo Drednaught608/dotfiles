@@ -37,14 +37,8 @@ alias z='proj'
 # Normal Prompt
 PS1='\[\033[01;32m\]\u@\h\[\033[00m\]:\[\033[01;34m\]\w\[\033[00m\]\$ '
 
-# Source Bash completion
-if [ -f /usr/share/bash-completion/bash_completion ]; then
-    source /usr/share/bash-completion/bash_completion
-elif [ -f /etc/bash_completion ]; then
-    source /etc/bash_completion
-fi
-
-# Source os-specific & local Bash settings if they exist
+# Source completions, os-specific & local Bash settings if they exist
+[ ! -f ~/.local/bash/dotfiles_completions.bash ] || source ~/.local/bash/dotfiles_completions.bash
 [ ! -f ~/.local/bash/os_specific.bash ] || source ~/.local/bash/os_specific.bash
 [ ! -f ~/.local/bash/git_functions.bash ] || source ~/.local/bash/git_functions.bash
 [ ! -f ~/.local/bash/open.bash ] || source ~/.local/bash/open.bash

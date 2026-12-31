@@ -158,6 +158,8 @@ It fails only if something required is missing; without an optional program, you
 
 [`snip`](../.local/scripts/snip) keeps files you start projects with, in `~/.config/snip`: each folder there is a snippet, and its files are what it creates. Anything with a `/` is a path instead, naming one file or folder in there: `makefile/Makefile`, or `./LICENSE` for a file at the top of `~/.config/snip`. Files at the top aren't snippets, so `snip` doesn't list them, but `snip .` does.
 
+A snippet's name works in any case, and so does Tab: `snip TEST` gives you `test`. It's shown the way you made it, and two snippets can't differ only by case. Files inside a snippet follow the system's own rules.
+
 ```bash
 snip                                  # list your snippets (-l, --list)
 snip .                                # list everything at the top of ~/.config/snip, files too
@@ -273,6 +275,8 @@ git mode     # the mode of each new file, and mode changes, in what's staged
 ```
 
 ## Other shell additions
+
+[`dotfiles_completions.bash`](../.local/bash/dotfiles_completions.bash) sets up Tab: `snip`'s snippets, and the bash-completion package and Apple's Git completion if they're installed. It has a place for ones that only some systems should load.
 
 [`os_specific.bash`](../.local/bash/os_specific.bash) adds, for each system:
 
