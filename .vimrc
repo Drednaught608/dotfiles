@@ -405,6 +405,13 @@
         else
             set guifont=JetBrains\ Mono\ NL\ 13
         endif
+        " A terminal's cursor blinks only on Windows by default: ask for it elsewhere too
+        if exists('##TerminalOpen') && !has('win32')
+            augroup TerminalBlink
+                autocmd!
+                autocmd TerminalOpen * call writefile(["\e[1 q"], term_gettty(+expand('<abuf>')), 'b')
+            augroup END
+        endif
         set guitablabel=%t
         set guioptions-=t
         set laststatus=1
