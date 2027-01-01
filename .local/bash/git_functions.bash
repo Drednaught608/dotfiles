@@ -169,36 +169,39 @@ git_had() { # Whether branch $1 ever had commit $2, by this repo's record of whe
 }
 
 git_log() { # git_log [count]: the last count commits; by default 11, or as many as fit on screen
+    # --first-parent: a merge shows as its one commit, without the commits it brought in
     # Label commits with HEAD, branches, tags and the stash only: not a remote's HEAD, nor refs
     # other tools keep (refs/git-undo-redo/...)
     local labels=(--decorate-refs=HEAD --decorate-refs=refs/heads/ --decorate-refs=refs/remotes/
         --decorate-refs=refs/tags/ --decorate-refs=refs/stash --decorate-refs-exclude='refs/remotes/*/HEAD')
     if [ -n "$1" ]; then
-        git --no-pager log --oneline -n "$1" --graph "${labels[@]}"
+        git --no-pager log --oneline -n "$1" --first-parent "${labels[@]}"
         return
     fi
-    local out line plain prompt rows cols room used shown=0 esc=$'\e\[[0-9;]*m'
+    local out line plain wide prompt rows cols room used shown=0 esc=$'\e\[[0-9;]*m'
     if [ ! -t 1 ]; then # Not printing to a screen, so nothing to fit
-        git --no-pager log --oneline -n 11 --graph "${labels[@]}"
+        git --no-pager log --oneline -n 11 --first-parent "${labels[@]}"
         return
     fi
     # Captured, so ask for what Git only gives a screen: colors and the branch labels
-    out=$(git --no-pager log --oneline -n 11 --graph --color=always --decorate "${labels[@]}") || return
+    out=$(git --no-pager log --oneline -n 11 --first-parent --color=always --decorate "${labels[@]}") || return
     rows=${LINES:-$(tput lines 2> /dev/null)} cols=${COLUMNS:-$(tput cols 2> /dev/null)}
     rows=${rows:-999} cols=${cols:-999}
     # The prompt as shown, to measure the rows it takes (Bash 4.4 or newer; else one row)
     prompt=
     if (( BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 4) )); then
         prompt=${PS1@P}
-        prompt=${prompt//[$'\001\002']/}
-        while [[ $prompt =~ $esc ]]; do prompt=${prompt/"${BASH_REMATCH[0]}"/}; done
+        # Without what its \[ \] hide: colors and the window's title
+        while [[ $prompt == *$'\001'*$'\002'* ]]; do prompt=${prompt%%$'\001'*}${prompt#*$'\002'}; done
     fi
-    # Room left once the command's line (the prompt and " git_log") and the next prompt are counted
-    room=$(( rows - (${#prompt} + 8 + cols - 1) / cols - (${#prompt} > 0 ? (${#prompt} + cols - 1) / cols : 1) ))
+    # Room left once the command's line (the prompt and " git_log") and the next prompt are counted;
+    # a prompt that just fills its row puts the cursor on another
+    room=$(( rows - (${#prompt} + 8 + cols - 1) / cols - (${#prompt} / cols + 1) ))
     while IFS= read -r line; do
         plain=$line # Without its colors, to measure; a line wider than the screen takes more rows
         while [[ $plain =~ $esc ]]; do plain=${plain/"${BASH_REMATCH[0]}"/}; done
-        used=$(( (${#plain} + cols - 1) / cols ))
+        wide=${plain//[[:ascii:]]/} # Emoji and such are two columns wide, so count these twice
+        used=$(( (${#plain} + ${#wide} + cols - 1) / cols ))
         (( used > 0 )) || used=1
         (( shown > 0 && used > room )) && break # Always at least one
         printf '%s\n' "$line"
